@@ -46,6 +46,7 @@ import {
   Loader2,
   Send,
   Play,
+  Link2,
   X,
 } from 'lucide-react';
 import {
@@ -212,7 +213,8 @@ export default function StudioEditor({
   const isMobileInit = typeof window !== 'undefined' && window.innerWidth < 768;
   const [isNarrow, setIsNarrow] = useState(isMobileInit);
 
-  const [tool, setTool] = useState('select'); // 'select' | 'pan'
+  const [tool, setTool] = useState('select'); // 'select' | 'pan' | 'connect'
+  const [connectSourceId, setConnectSourceId] = useState(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState(null);
   const [viewport, setViewport] = useState(() => activeBranch?.viewport || { x: 80, y: 80, zoom: 1 });
@@ -624,6 +626,33 @@ export default function StudioEditor({
   const handleNodePointerDown = (e, node) => {
     e.stopPropagation();
     if (tool === 'pan' || spaceHeldRef.current) return;
+    if (tool === 'connect') {
+      if (!connectSourceId) {
+        setConnectSourceId(node.id);
+        setSelectedNodeIds([node.id]);
+        setSelectedEdgeId(null);
+      } else if (connectSourceId !== node.id) {
+        const newEdge = {
+          id: makeId('e'),
+          source: connectSourceId,
+          target: node.id,
+          label: '',
+          routing: 'orthogonal',
+          lineStyle: 'solid',
+          arrowEnd: 'arrow',
+          arrowStart: 'none',
+          stroke: '',
+          strokeWidth: 2,
+          layerId: layers[0]?.id || 'layer_default',
+        };
+        commitGraph(nodes, [...edges, newEdge]);
+        setSelectedEdgeId(newEdge.id);
+        setSelectedNodeIds([]);
+        setConnectSourceId(null);
+        setTool('select');
+      }
+      return;
+    }
     setSelectedEdgeId(null);
 
     let nextSel = selectedNodeIds;
@@ -1727,18 +1756,40 @@ export default function StudioEditor({
             }}
           >
             <button
-              onClick={() => setTool('select')}
+              onClick={() => {
+                setTool('select');
+                setConnectSourceId(null);
+              }}
               style={{ ...styles.topBtn, background: tool === 'select' ? 'var(--accent)' : 'var(--surface-2)', color: tool === 'select' ? 'var(--accent-inv)' : 'var(--text)' }}
               title="Select Tool (V)"
             >
               <MousePointer2 size={15} />
             </button>
             <button
-              onClick={() => setTool('pan')}
+              onClick={() => {
+                setTool('pan');
+                setConnectSourceId(null);
+              }}
               style={{ ...styles.topBtn, background: tool === 'pan' ? 'var(--accent)' : 'var(--surface-2)', color: tool === 'pan' ? 'var(--accent-inv)' : 'var(--text)' }}
               title="Pan Tool (Space + Drag)"
             >
               <Hand size={15} />
+            </button>
+            <button
+              onClick={() => {
+                const next = tool === 'connect' ? 'select' : 'connect';
+                setTool(next);
+                setConnectSourceId(next === 'connect' && selectedNodes.length === 1 ? selectedNodes[0].id : null);
+              }}
+              style={{
+                ...styles.topTextBtn,
+                background: tool === 'connect' ? '#52A87A' : 'var(--surface-2)',
+                borderColor: tool === 'connect' ? '#52A87A' : 'var(--border)',
+                color: tool === 'connect' ? '#fff' : 'var(--text)',
+              }}
+              title="Connect Two Nodes (Click source, then target)"
+            >
+              <Link2 size={14} /> {tool === 'connect' ? (connectSourceId ? 'Click Target' : 'Click Source') : 'Connect'}
             </button>
             <div style={styles.divider} />
             <button onClick={handleUndo} disabled={!undoStack.length} style={{ ...styles.topBtn, opacity: undoStack.length ? 1 : 0.4 }} title="Undo (Ctrl+Z)">
@@ -1937,6 +1988,43 @@ export default function StudioEditor({
                             style={styles.propInput}
                           />
                         </div>
+                      </div>
+
+                      <div>
+                        <div style={styles.groupTitle}>Connect To Node</div>
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const targetId = e.target.value;
+                            if (!targetId) return;
+                            const newEdge = {
+                              id: makeId('e'),
+                              source: selectedNodes[0].id,
+                              target: targetId,
+                              label: '',
+                              routing: 'orthogonal',
+                              lineStyle: 'solid',
+                              arrowEnd: 'arrow',
+                              arrowStart: 'none',
+                              stroke: '',
+                              strokeWidth: 2,
+                              layerId: layers[0]?.id || 'layer_default',
+                            };
+                            commitGraph(nodes, [...edges, newEdge]);
+                            setSelectedEdgeId(newEdge.id);
+                            setSelectedNodeIds([]);
+                          }}
+                          style={styles.propInput}
+                        >
+                          <option value="">Choose target node...</option>
+                          {nodes
+                            .filter((n) => n.id !== selectedNodes[0].id && n.shape !== 'container')
+                            .map((n) => (
+                              <option key={n.id} value={n.id}>
+                                → {n.label}
+                              </option>
+                            ))}
+                        </select>
                       </div>
 
                       <div>
@@ -2840,8 +2928,8 @@ const styles = {
   },
   port: {
     position: 'absolute',
-    width: 10,
-    height: 10,
+    width: 12,
+    height: 12,
     borderRadius: '50%',
     background: '#6E8AE6',
     border: '2px solid var(--surface)',
