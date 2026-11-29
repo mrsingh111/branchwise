@@ -86,10 +86,10 @@ export function createWorkflowDemoPreset() {
       },
     ],
     edges: [
-      { id: 'wfe_1', source: 'wf_trigger', target: 'wf_transform', label: 'JSON', routing: 'orthogonal', lineStyle: 'solid', arrowEnd: 'arrow', arrowStart: 'none', stroke: '', strokeWidth: 2, layerId: 'layer_default' },
-      { id: 'wfe_2', source: 'wf_transform', target: 'wf_if', label: 'user', routing: 'orthogonal', lineStyle: 'solid', arrowEnd: 'arrow', arrowStart: 'none', stroke: '', strokeWidth: 2, layerId: 'layer_default' },
-      { id: 'wfe_3', source: 'wf_if', target: 'wf_pro_notify', label: 'true', routing: 'orthogonal', lineStyle: 'solid', arrowEnd: 'arrow', arrowStart: 'none', stroke: '#52A87A', strokeWidth: 2, layerId: 'layer_default' },
-      { id: 'wfe_4', source: 'wf_if', target: 'wf_free_log', label: 'false', routing: 'orthogonal', lineStyle: 'dashed', arrowEnd: 'arrow', arrowStart: 'none', stroke: '', strokeWidth: 2, layerId: 'layer_default' },
+      { id: 'wfe_1', source: 'wf_trigger', target: 'wf_transform', label: 'JSON', routing: 'orthogonal', lineStyle: 'solid', arrowEnd: 'arrow', arrowStart: 'none', stroke: '#38BDF8', strokeWidth: 2, layerId: 'layer_default' },
+      { id: 'wfe_2', source: 'wf_transform', target: 'wf_if', label: 'user', routing: 'orthogonal', lineStyle: 'solid', arrowEnd: 'arrow', arrowStart: 'none', stroke: '#A78BFA', strokeWidth: 2, layerId: 'layer_default' },
+      { id: 'wfe_3', source: 'wf_if', target: 'wf_pro_notify', label: 'true', routing: 'orthogonal', lineStyle: 'solid', arrowEnd: 'arrow', arrowStart: 'none', stroke: '#34D399', strokeWidth: 2, layerId: 'layer_default' },
+      { id: 'wfe_4', source: 'wf_if', target: 'wf_free_log', label: 'false', routing: 'orthogonal', lineStyle: 'dashed', arrowEnd: 'arrow', arrowStart: 'none', stroke: '#FB7185', strokeWidth: 2, layerId: 'layer_default' },
     ],
   };
 }

@@ -56,6 +56,7 @@ import {
 import {
   SHAPE_GROUPS,
   COLOR_SWATCHES,
+  getDefaultStyleForShape,
   getNodePorts,
   buildEdgePath,
   alignSelectedNodes,
@@ -444,6 +445,7 @@ export default function StudioEditor({
       ? snapVal(anchor.y + (anchor.h - item.h) / 2, snapToGrid)
       : snapVal(cy - item.h / 2, snapToGrid);
 
+    const defStyle = getDefaultStyleForShape(item.shape);
     const newNode = {
       id: makeId('n'),
       label: item.label,
@@ -452,8 +454,8 @@ export default function StudioEditor({
       y,
       w: item.w,
       h: item.h,
-      fill: '',
-      stroke: '',
+      fill: defStyle.fill,
+      stroke: defStyle.stroke,
       textColor: '',
       fontSize: 13,
       layerId: layers[0]?.id || 'layer_default',
@@ -2183,6 +2185,34 @@ export default function StudioEditor({
                       }
                       style={styles.propInput}
                     />
+                  </div>
+                  <div>
+                    <div style={styles.groupTitle}>Connector Color</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {COLOR_SWATCHES.filter((s) => s.name !== 'Sticky Yellow').map((sw) => (
+                        <button
+                          key={`edge-${sw.name}`}
+                          onClick={() =>
+                            commitGraph(
+                              nodes,
+                              edges.map((ed) => (ed.id === selectedEdge.id ? { ...ed, stroke: sw.stroke } : ed))
+                            )
+                          }
+                          title={sw.name}
+                          style={{
+                            width: 24,
+                            height: 24,
+                            borderRadius: 6,
+                            background: sw.stroke || 'var(--surface-2)',
+                            border:
+                              (selectedEdge.stroke || '') === sw.stroke
+                                ? '2px solid #fff'
+                                : '1.5px solid var(--border-strong)',
+                            cursor: 'pointer',
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
                   <div>
                     <div style={styles.groupTitle}>Routing</div>

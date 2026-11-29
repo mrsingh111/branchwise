@@ -44,14 +44,41 @@ export const SHAPE_GROUPS = [
 
 export const COLOR_SWATCHES = [
   { name: 'Default', fill: '', stroke: '' },
-  { name: 'Indigo', fill: 'rgba(110, 138, 230, 0.16)', stroke: '#6E8AE6' },
-  { name: 'Emerald', fill: 'rgba(82, 168, 122, 0.16)', stroke: '#52A87A' },
-  { name: 'Amber', fill: 'rgba(212, 155, 56, 0.18)', stroke: '#D49B38' },
-  { name: 'Rose', fill: 'rgba(224, 108, 117, 0.16)', stroke: '#E06C75' },
-  { name: 'Cyan', fill: 'rgba(72, 178, 198, 0.16)', stroke: '#48B2C6' },
+  { name: 'Sky Blue', fill: 'rgba(56, 189, 248, 0.16)', stroke: '#38BDF8' },
+  { name: 'Emerald', fill: 'rgba(52, 211, 153, 0.16)', stroke: '#34D399' },
+  { name: 'Amber', fill: 'rgba(251, 191, 36, 0.18)', stroke: '#FBBF24' },
+  { name: 'Rose', fill: 'rgba(251, 113, 133, 0.16)', stroke: '#FB7185' },
   { name: 'Violet', fill: 'rgba(167, 139, 250, 0.16)', stroke: '#A78BFA' },
+  { name: 'Orange', fill: 'rgba(251, 146, 60, 0.17)', stroke: '#FB923C' },
+  { name: 'Indigo', fill: 'rgba(96, 165, 250, 0.16)', stroke: '#60A5FA' },
   { name: 'Sticky Yellow', fill: 'rgba(250, 204, 21, 0.22)', stroke: '#EAB308' },
 ];
+
+export function getDefaultStyleForShape(shape) {
+  switch (shape) {
+    case 'start':
+    case 'end':
+      return { fill: 'rgba(52, 211, 153, 0.14)', stroke: '#34D399' };
+    case 'diamond':
+    case 'decision':
+      return { fill: 'rgba(251, 191, 36, 0.16)', stroke: '#FBBF24' };
+    case 'database':
+      return { fill: 'rgba(56, 189, 248, 0.15)', stroke: '#38BDF8' };
+    case 'api':
+    case 'service':
+      return { fill: 'rgba(96, 165, 250, 0.15)', stroke: '#60A5FA' };
+    case 'queue':
+    case 'firewall':
+      return { fill: 'rgba(251, 113, 133, 0.15)', stroke: '#FB7185' };
+    case 'cloud':
+      return { fill: 'rgba(167, 139, 250, 0.15)', stroke: '#A78BFA' };
+    case 'server':
+    case 'switch':
+      return { fill: 'rgba(251, 146, 60, 0.15)', stroke: '#FB923C' };
+    default:
+      return { fill: '', stroke: '' };
+  }
+}
 
 export function getNodePorts(node) {
   const { x, y, w, h } = node;
