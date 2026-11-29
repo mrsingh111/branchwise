@@ -1,4 +1,5 @@
 // Original built-in templates for Branchwise 2.0 across all 12 technical categories
+import { createWorkflowDemoPreset } from '../workflow/workflowEngine.js';
 
 export const TEMPLATE_CATEGORIES = [
   'All',
@@ -366,5 +367,16 @@ export const BUILTIN_TEMPLATES = [
       e('e3', 'k8s1', 'rds', 'TLS Pool'),
       e('e4', 'k8s2', 'rds', 'TLS Pool'),
     ],
+  },
+  {
+    id: 'tpl_automation_workflow',
+    title: 'Sample Automation Workflow',
+    category: 'Project Workflows',
+    description: 'Trigger, data enrichment, conditional branch, and action/storage nodes with interactive flow tracing.',
+    diagramType: 'flowchart',
+    ...(() => {
+      const wf = createWorkflowDemoPreset();
+      return { nodes: wf.nodes, edges: wf.edges };
+    })(),
   },
 ];

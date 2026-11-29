@@ -45,8 +45,13 @@ import {
   LayoutGrid,
   Loader2,
   Send,
+  Play,
   X,
 } from 'lucide-react';
+import {
+  executeOfflineWorkflow,
+  createWorkflowDemoPreset,
+} from '../workflow/workflowEngine';
 import {
   SHAPE_GROUPS,
   COLOR_SWATCHES,
@@ -242,6 +247,12 @@ export default function StudioEditor({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiSummary, setAiSummary] = useState('');
+  const [wfOpen, setWfOpen] = useState(false);
+  const [wfRunning, setWfRunning] = useState(false);
+  const [wfActiveNodeId, setWfActiveNodeId] = useState(null);
+  const [wfTriggerJson, setWfTriggerJson] = useState('{\n  "user": "Sewak",\n  "plan": "pro",\n  "event": "signup"\n}');
+  const [wfLogs, setWfLogs] = useState([]);
+  const [wfError, setWfError] = useState('');
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportTransparent, setExportTransparent] = useState(false);
@@ -340,6 +351,28 @@ export default function StudioEditor({
   const selectedNodes = useMemo(() => nodes.filter((n) => selectedNodeIds.includes(n.id)), [nodes, selectedNodeIds]);
   const selectedEdge = useMemo(() => edges.find((e) => e.id === selectedEdgeId) || null, [edges, selectedEdgeId]);
 
+  // Downstream flow trace when an arrow/connector is clicked
+  const flowTrace = useMemo(() => {
+    const traceEdges = new Set();
+    const traceNodes = new Set();
+    if (!selectedEdge) return { traceEdges, traceNodes };
+    traceEdges.add(selectedEdge.id);
+    traceNodes.add(selectedEdge.source);
+    traceNodes.add(selectedEdge.target);
+    const queue = [selectedEdge.target];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const ed of edges) {
+        if (ed.source === cur && !traceEdges.has(ed.id)) {
+          traceEdges.add(ed.id);
+          traceNodes.add(ed.target);
+          queue.push(ed.target);
+        }
+      }
+    }
+    return { traceEdges, traceNodes };
+  }, [selectedEdge, edges]);
+
   const layerMap = useMemo(() => new Map(layers.map((l) => [l.id, l])), [layers]);
   const visibleNodes = useMemo(
     () => nodes.filter((n) => layerMap.get(n.layerId || 'layer_default')?.visible !== false),
@@ -379,15 +412,25 @@ export default function StudioEditor({
   }, []);
 
   const addShapeAtCenter = (item) => {
+    const anchor = selectedNodes.length === 1 && selectedNodes[0].shape !== 'container' && item.shape !== 'container'
+      ? selectedNodes[0]
+      : null;
     const rect = canvasRef.current?.getBoundingClientRect();
     const cx = rect ? (rect.width / 2 - viewport.x) / viewport.zoom : 300;
     const cy = rect ? (rect.height / 2 - viewport.y) / viewport.zoom : 250;
+    const x = anchor
+      ? snapVal(anchor.x + anchor.w + 80, snapToGrid)
+      : snapVal(cx - item.w / 2, snapToGrid);
+    const y = anchor
+      ? snapVal(anchor.y + (anchor.h - item.h) / 2, snapToGrid)
+      : snapVal(cy - item.h / 2, snapToGrid);
+
     const newNode = {
       id: makeId('n'),
       label: item.label,
       shape: item.shape,
-      x: snapVal(cx - item.w / 2, snapToGrid),
-      y: snapVal(cy - item.h / 2, snapToGrid),
+      x,
+      y,
       w: item.w,
       h: item.h,
       fill: '',
@@ -404,7 +447,25 @@ export default function StudioEditor({
           ? { columns: ['PK uuid id', 'string name'] }
           : {},
     };
-    commitGraph([...nodes, newNode], edges);
+    const nextEdges = anchor
+      ? [
+          ...edges,
+          {
+            id: makeId('e'),
+            source: anchor.id,
+            target: newNode.id,
+            label: '',
+            routing: 'orthogonal',
+            lineStyle: 'solid',
+            arrowEnd: 'arrow',
+            arrowStart: 'none',
+            stroke: '',
+            strokeWidth: 2,
+            layerId: layers[0]?.id || 'layer_default',
+          },
+        ]
+      : edges;
+    commitGraph([...nodes, newNode], nextEdges);
     setSelectedNodeIds([newNode.id]);
     setSelectedEdgeId(null);
   };
@@ -994,100 +1055,6 @@ export default function StudioEditor({
 
         <div style={styles.topGroup}>
           <button
-            onClick={() => setTool('select')}
-            style={{ ...styles.topBtn, background: tool === 'select' ? 'var(--accent)' : 'var(--surface-2)', color: tool === 'select' ? 'var(--accent-inv)' : 'var(--text)' }}
-            title="Select Tool (V)"
-          >
-            <MousePointer2 size={15} />
-          </button>
-          <button
-            onClick={() => setTool('pan')}
-            style={{ ...styles.topBtn, background: tool === 'pan' ? 'var(--accent)' : 'var(--surface-2)', color: tool === 'pan' ? 'var(--accent-inv)' : 'var(--text)' }}
-            title="Pan Tool (Space + Drag)"
-          >
-            <Hand size={15} />
-          </button>
-          <div style={styles.divider} />
-          <button onClick={handleUndo} disabled={!undoStack.length} style={{ ...styles.topBtn, opacity: undoStack.length ? 1 : 0.4 }} title="Undo (Ctrl+Z)">
-            <Undo2 size={15} />
-          </button>
-          <button onClick={handleRedo} disabled={!redoStack.length} style={{ ...styles.topBtn, opacity: redoStack.length ? 1 : 0.4 }} title="Redo (Ctrl+Y)">
-            <Redo2 size={15} />
-          </button>
-          <div style={styles.divider} />
-          <button onClick={() => setViewport((v) => ({ ...v, zoom: Math.max(0.2, v.zoom - 0.12) }))} style={styles.topBtn} title="Zoom Out">
-            <ZoomOut size={15} />
-          </button>
-          <span style={styles.zoomText}>{Math.round(viewport.zoom * 100)}%</span>
-          <button onClick={() => setViewport((v) => ({ ...v, zoom: Math.min(2.5, v.zoom + 0.12) }))} style={styles.topBtn} title="Zoom In">
-            <ZoomIn size={15} />
-          </button>
-          <button onClick={() => zoomToBounds(visibleNodes)} style={styles.topBtn} title="Zoom to Fit">
-            <Maximize2 size={15} />
-          </button>
-          {selectedNodes.length > 0 && (
-            <button onClick={() => zoomToBounds(selectedNodes)} style={styles.topTextBtn} title="Zoom to Selection">
-              Fit Sel
-            </button>
-          )}
-          <div style={styles.divider} />
-          <button
-            onClick={() => setShowGrid((g) => !g)}
-            style={{ ...styles.topBtn, color: showGrid ? '#6E8AE6' : 'var(--muted)' }}
-            title="Toggle Grid"
-          >
-            <Grid3X3 size={15} />
-          </button>
-          <button
-            onClick={() => setSnapToGrid((s) => !s)}
-            style={{ ...styles.topBtn, color: snapToGrid ? '#6E8AE6' : 'var(--muted)' }}
-            title="Snap to Grid"
-          >
-            <Magnet size={15} />
-          </button>
-          <div style={{ position: 'relative' }}>
-            <button onClick={() => setLayoutMenuOpen((o) => !o)} style={styles.topTextBtn} title="Auto-Layout">
-              <LayoutGrid size={14} /> Layout
-            </button>
-            {layoutMenuOpen && (
-              <div style={styles.dropdown} onClick={() => setLayoutMenuOpen(false)}>
-                <button
-                  style={styles.dropItem}
-                  onClick={() => {
-                    const laid = autoLayoutNodes(nodes, edges, 'TD');
-                    commitGraph(laid, edges);
-                    zoomToBounds(laid);
-                  }}
-                >
-                  Hierarchical (Top-Down)
-                </button>
-                <button
-                  style={styles.dropItem}
-                  onClick={() => {
-                    const laid = autoLayoutNodes(nodes, edges, 'LR');
-                    commitGraph(laid, edges);
-                    zoomToBounds(laid);
-                  }}
-                >
-                  Hierarchical (Left-Right)
-                </button>
-                <button
-                  style={styles.dropItem}
-                  onClick={() => {
-                    const laid = applyGridAutoLayout(nodes);
-                    commitGraph(laid, edges);
-                    zoomToBounds(laid);
-                  }}
-                >
-                  Grid Layout
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div style={styles.topGroup}>
-          <button
             onClick={() => setAiOpen((o) => !o)}
             style={{
               ...styles.topTextBtn,
@@ -1098,6 +1065,18 @@ export default function StudioEditor({
             title="AI diagram builder (BYOK)"
           >
             <Sparkles size={14} /> AI
+          </button>
+          <button
+            onClick={() => setWfOpen((o) => !o)}
+            style={{
+              ...styles.topTextBtn,
+              background: wfOpen ? 'rgba(82,168,122,0.18)' : 'var(--surface-2)',
+              borderColor: wfOpen ? '#52A87A' : 'var(--border)',
+              color: wfOpen ? '#52A87A' : 'var(--text)',
+            }}
+            title="Interactive Workflow Runner"
+          >
+            <Play size={14} /> Workflow
           </button>
           <button
             onClick={() => setSplitMermaid((s) => !s)}
@@ -1459,6 +1438,7 @@ export default function StudioEditor({
                 if (!s || !t) return null;
                 const { d, labelX, labelY } = buildEdgePath(s, t, edge.routing || 'orthogonal');
                 const isSel = selectedEdgeId === edge.id;
+                const inFlow = flowTrace.traceEdges.has(edge.id);
                 return (
                   <g key={edge.id} style={{ pointerEvents: 'auto', cursor: 'pointer' }}>
                     <path
@@ -1479,13 +1459,18 @@ export default function StudioEditor({
                     <path
                       d={d}
                       fill="none"
-                      stroke={isSel ? '#6E8AE6' : edge.stroke || 'var(--text-soft)'}
-                      strokeWidth={isSel ? (edge.strokeWidth || 2) + 1 : edge.strokeWidth || 2}
+                      stroke={isSel ? '#52A87A' : inFlow ? '#6E8AE6' : edge.stroke || 'var(--text-soft)'}
+                      strokeWidth={isSel || inFlow ? (edge.strokeWidth || 2) + 1.2 : edge.strokeWidth || 2}
                       strokeDasharray={edge.lineStyle === 'dashed' ? '7 5' : undefined}
-                      markerEnd={edge.arrowEnd !== 'none' ? (isSel ? 'url(#studio-arrow-sel)' : 'url(#studio-arrow)') : undefined}
+                      markerEnd={edge.arrowEnd !== 'none' ? (isSel || inFlow ? 'url(#studio-arrow-sel)' : 'url(#studio-arrow)') : undefined}
                       markerStart={edge.arrowStart === 'arrow' ? 'url(#studio-arrow)' : undefined}
                       style={{ pointerEvents: 'none' }}
                     />
+                    {inFlow && (
+                      <circle r={isSel ? 5 : 4} fill={isSel ? '#52A87A' : '#6E8AE6'} style={{ pointerEvents: 'none' }}>
+                        <animateMotion dur="1.15s" repeatCount="indefinite" path={d} />
+                      </circle>
+                    )}
                     {edge.label && (
                       <g
                         onClick={(ev) => {
@@ -1542,6 +1527,15 @@ export default function StudioEditor({
                     height: node.h,
                     cursor: node.locked ? 'not-allowed' : 'move',
                     userSelect: 'none',
+                    borderRadius: 10,
+                    boxShadow:
+                      wfActiveNodeId === node.id
+                        ? '0 0 0 3px #52A87A, 0 0 18px rgba(82,168,122,0.45)'
+                        : wfLogs.some((l) => l.nodeId === node.id)
+                        ? '0 0 0 2px rgba(82,168,122,0.55)'
+                        : flowTrace.traceNodes.has(node.id)
+                        ? '0 0 0 2px rgba(110,138,230,0.65)'
+                        : undefined,
                   }}
                 >
                   {renderShapeSVG(node, isSel, condColor, theme === 'dark')}
@@ -1680,6 +1674,121 @@ export default function StudioEditor({
               </button>
             </div>
           )}
+
+          {/* BOTTOM-CENTER CANVAS DOCK */}
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              bottom: 14,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              flexWrap: 'nowrap',
+              width: 'max-content',
+              maxWidth: 'calc(100% - 24px)',
+              padding: '6px 10px',
+              borderRadius: 12,
+              background: 'var(--surface-glass)',
+              border: '1px solid var(--border-strong)',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.32)',
+              zIndex: 16,
+            }}
+          >
+            <button
+              onClick={() => setTool('select')}
+              style={{ ...styles.topBtn, background: tool === 'select' ? 'var(--accent)' : 'var(--surface-2)', color: tool === 'select' ? 'var(--accent-inv)' : 'var(--text)' }}
+              title="Select Tool (V)"
+            >
+              <MousePointer2 size={15} />
+            </button>
+            <button
+              onClick={() => setTool('pan')}
+              style={{ ...styles.topBtn, background: tool === 'pan' ? 'var(--accent)' : 'var(--surface-2)', color: tool === 'pan' ? 'var(--accent-inv)' : 'var(--text)' }}
+              title="Pan Tool (Space + Drag)"
+            >
+              <Hand size={15} />
+            </button>
+            <div style={styles.divider} />
+            <button onClick={handleUndo} disabled={!undoStack.length} style={{ ...styles.topBtn, opacity: undoStack.length ? 1 : 0.4 }} title="Undo (Ctrl+Z)">
+              <Undo2 size={15} />
+            </button>
+            <button onClick={handleRedo} disabled={!redoStack.length} style={{ ...styles.topBtn, opacity: redoStack.length ? 1 : 0.4 }} title="Redo (Ctrl+Y)">
+              <Redo2 size={15} />
+            </button>
+            <div style={styles.divider} />
+            <button onClick={() => setViewport((v) => ({ ...v, zoom: Math.max(0.2, v.zoom - 0.12) }))} style={styles.topBtn} title="Zoom Out">
+              <ZoomOut size={15} />
+            </button>
+            <span style={styles.zoomText}>{Math.round(viewport.zoom * 100)}%</span>
+            <button onClick={() => setViewport((v) => ({ ...v, zoom: Math.min(2.5, v.zoom + 0.12) }))} style={styles.topBtn} title="Zoom In">
+              <ZoomIn size={15} />
+            </button>
+            <button onClick={() => zoomToBounds(visibleNodes)} style={styles.topBtn} title="Zoom to Fit">
+              <Maximize2 size={15} />
+            </button>
+            {selectedNodes.length > 0 && (
+              <button onClick={() => zoomToBounds(selectedNodes)} style={styles.topTextBtn} title="Zoom to Selection">
+                Fit Sel
+              </button>
+            )}
+            <div style={styles.divider} />
+            <button
+              onClick={() => setShowGrid((g) => !g)}
+              style={{ ...styles.topBtn, color: showGrid ? '#6E8AE6' : 'var(--muted)' }}
+              title="Toggle Grid"
+            >
+              <Grid3X3 size={15} />
+            </button>
+            <button
+              onClick={() => setSnapToGrid((s) => !s)}
+              style={{ ...styles.topBtn, color: snapToGrid ? '#6E8AE6' : 'var(--muted)' }}
+              title="Snap to Grid"
+            >
+              <Magnet size={15} />
+            </button>
+            <div style={{ position: 'relative' }}>
+              <button onClick={() => setLayoutMenuOpen((o) => !o)} style={styles.topTextBtn} title="Auto-Layout">
+                <LayoutGrid size={14} /> Layout
+              </button>
+              {layoutMenuOpen && (
+                <div style={{ ...styles.dropdown, top: 'auto', bottom: 36, left: 'auto', right: 0 }} onClick={() => setLayoutMenuOpen(false)}>
+                  <button
+                    style={styles.dropItem}
+                    onClick={() => {
+                      const laid = autoLayoutNodes(nodes, edges, 'TD');
+                      commitGraph(laid, edges);
+                      zoomToBounds(laid);
+                    }}
+                  >
+                    Hierarchical (Top-Down)
+                  </button>
+                  <button
+                    style={styles.dropItem}
+                    onClick={() => {
+                      const laid = autoLayoutNodes(nodes, edges, 'LR');
+                      commitGraph(laid, edges);
+                      zoomToBounds(laid);
+                    }}
+                  >
+                    Hierarchical (Left-Right)
+                  </button>
+                  <button
+                    style={styles.dropItem}
+                    onClick={() => {
+                      const laid = applyGridAutoLayout(nodes);
+                      commitGraph(laid, edges);
+                      zoomToBounds(laid);
+                    }}
+                  >
+                    Grid Layout
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
 
           {/* MINIMAP */}
           {minimapData && (
@@ -2137,6 +2246,112 @@ export default function StudioEditor({
               ? 'Replaces this branch’s canvas — Ctrl+Z undoes it.'
               : 'Adds or updates nodes; existing layout is kept.'}
           </div>
+        </div>
+      )}
+
+      {/* OFFLINE WORKFLOW RUNNER */}
+      {wfOpen && (
+        <div style={{ ...styles.aiPanel, right: aiOpen ? 364 : 16, width: 350 }}>
+          <div style={styles.aiHeader}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
+              <Play size={14} color="#52A87A" />
+              Workflow Runner
+            </span>
+            <button onClick={() => setWfOpen(false)} style={styles.miniBtn} aria-label="Close Workflow panel">
+              <X size={14} />
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              onClick={() => {
+                const demo = createWorkflowDemoPreset();
+                commitGraph(demo.nodes, demo.edges);
+                setWfLogs([]);
+                setWfError('');
+                setTimeout(() => zoomToBounds(demo.nodes), 30);
+              }}
+              style={{ ...styles.miniTextBtn, flex: 1, justifyContent: 'center' }}
+            >
+              Load Sample Workflow
+            </button>
+          </div>
+
+          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>
+            Trigger Payload (JSON)
+          </div>
+          <textarea
+            value={wfTriggerJson}
+            onChange={(e) => setWfTriggerJson(e.target.value)}
+            rows={4}
+            spellCheck={false}
+            style={{ ...styles.aiTextarea, fontFamily: 'JetBrains Mono, monospace', fontSize: 11.5 }}
+          />
+
+          <button
+            type="button"
+            disabled={wfRunning || nodes.length === 0}
+            onClick={async () => {
+              setWfError('');
+              let payload;
+              try {
+                payload = JSON.parse(wfTriggerJson);
+              } catch {
+                setWfError('Invalid JSON in Trigger Payload.');
+                return;
+              }
+              setWfRunning(true);
+              setWfLogs([]);
+              try {
+                await executeOfflineWorkflow(nodes, edges, payload, ({ activeNodeId, logs }) => {
+                  setWfActiveNodeId(activeNodeId);
+                  setWfLogs(logs);
+                });
+              } finally {
+                setWfRunning(false);
+                setWfActiveNodeId(null);
+              }
+            }}
+            style={{
+              ...styles.aiRunBtn,
+              background: '#52A87A',
+              color: '#fff',
+              opacity: wfRunning || nodes.length === 0 ? 0.55 : 1,
+            }}
+          >
+            {wfRunning ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
+            {wfRunning ? 'Executing...' : 'Run Workflow'}
+          </button>
+
+          {wfError && <div style={styles.aiError}>{wfError}</div>}
+
+          {wfLogs.length > 0 && (
+            <div style={{ maxHeight: 190, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {wfLogs.map((log, i) => (
+                <div
+                  key={log.nodeId}
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: 8,
+                    background: 'var(--bg)',
+                    border: '1px solid var(--border)',
+                    fontSize: 11.5,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, color: '#52A87A' }}>
+                    <span>
+                      {i + 1}. {log.label}
+                    </span>
+                    <span>{log.branch ? `branch: ${log.branch}` : log.role}</span>
+                  </div>
+                  <pre style={{ margin: '4px 0 0', fontSize: 10.5, color: 'var(--text-soft)', whiteSpace: 'pre-wrap', fontFamily: 'JetBrains Mono, monospace' }}>
+                    {JSON.stringify(log.output, null, 2)}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -2778,7 +2993,7 @@ const styles = {
   minimap: {
     position: 'absolute',
     right: 14,
-    bottom: 14,
+    bottom: 64,
     background: 'var(--surface-glass)',
     border: '1px solid var(--border-strong)',
     borderRadius: 10,

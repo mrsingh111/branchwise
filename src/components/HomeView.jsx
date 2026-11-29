@@ -15,8 +15,10 @@ import {
   PlusSquare,
   Download,
   Upload,
+  Play,
 } from 'lucide-react';
 import { BRANCH_COLORS, TRENDING_TOPICS } from '../data/presets';
+import { createWorkflowDemoPreset } from '../workflow/workflowEngine';
 
 function MiniLatticePreview({ branches, doc }) {
   if (doc?.docType === 'diagram') {
@@ -296,6 +298,20 @@ export default function HomeView({
             >
               <LayoutTemplate size={14} color="#52A87A" />
               <span>Templates (12 Categories)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!onCreateDiagram) return;
+                const demo = createWorkflowDemoPreset();
+                onCreateDiagram(demo.title, { nodes: demo.nodes, edges: demo.edges });
+              }}
+              className="ml-btn"
+              style={styles.chatBtn}
+              title="Open offline interactive workflow runner"
+            >
+              <Play size={14} color="#D49B38" />
+              <span>Workflow Demo</span>
             </button>
             <button
               type="button"
