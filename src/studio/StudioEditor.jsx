@@ -254,6 +254,29 @@ export default function StudioEditor({
   const [wfLogs, setWfLogs] = useState([]);
   const [wfError, setWfError] = useState('');
 
+  const handleRunWorkflow = async (targetNodes = nodes, targetEdges = edges) => {
+    if (!targetNodes.length || wfRunning) return;
+    setWfError('');
+    let payload;
+    try {
+      payload = JSON.parse(wfTriggerJson);
+    } catch {
+      setWfError('Invalid JSON in Trigger Payload.');
+      return;
+    }
+    setWfRunning(true);
+    setWfLogs([]);
+    try {
+      await executeOfflineWorkflow(targetNodes, targetEdges, payload, ({ activeNodeId, logs }) => {
+        setWfActiveNodeId(activeNodeId);
+        setWfLogs(logs);
+      });
+    } finally {
+      setWfRunning(false);
+      setWfActiveNodeId(null);
+    }
+  };
+
   const [exportOpen, setExportOpen] = useState(false);
   const [exportTransparent, setExportTransparent] = useState(false);
   const [exportScale, setExportScale] = useState(2);
@@ -1067,14 +1090,27 @@ export default function StudioEditor({
             <Sparkles size={14} /> AI
           </button>
           <button
-            onClick={() => setWfOpen((o) => !o)}
+            onClick={() => {
+              const nextOpen = !wfOpen;
+              setWfOpen(nextOpen);
+              if (nextOpen && !wfRunning) {
+                if (nodes.length === 0) {
+                  const demo = createWorkflowDemoPreset();
+                  commitGraph(demo.nodes, demo.edges);
+                  setTimeout(() => zoomToBounds(demo.nodes), 30);
+                  handleRunWorkflow(demo.nodes, demo.edges);
+                } else {
+                  handleRunWorkflow(nodes, edges);
+                }
+              }
+            }}
             style={{
               ...styles.topTextBtn,
               background: wfOpen ? 'rgba(82,168,122,0.18)' : 'var(--surface-2)',
               borderColor: wfOpen ? '#52A87A' : 'var(--border)',
               color: wfOpen ? '#52A87A' : 'var(--text)',
             }}
-            title="Interactive Workflow Runner"
+            title="Run Workflow Automatically"
           >
             <Play size={14} /> Workflow
           </button>
@@ -2292,27 +2328,7 @@ export default function StudioEditor({
           <button
             type="button"
             disabled={wfRunning || nodes.length === 0}
-            onClick={async () => {
-              setWfError('');
-              let payload;
-              try {
-                payload = JSON.parse(wfTriggerJson);
-              } catch {
-                setWfError('Invalid JSON in Trigger Payload.');
-                return;
-              }
-              setWfRunning(true);
-              setWfLogs([]);
-              try {
-                await executeOfflineWorkflow(nodes, edges, payload, ({ activeNodeId, logs }) => {
-                  setWfActiveNodeId(activeNodeId);
-                  setWfLogs(logs);
-                });
-              } finally {
-                setWfRunning(false);
-                setWfActiveNodeId(null);
-              }
-            }}
+            onClick={() => handleRunWorkflow(nodes, edges)}
             style={{
               ...styles.aiRunBtn,
               background: '#52A87A',
