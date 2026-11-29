@@ -247,30 +247,24 @@ export default function StudioEditor({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiSummary, setAiSummary] = useState('');
-  const [wfOpen, setWfOpen] = useState(false);
   const [wfRunning, setWfRunning] = useState(false);
   const [wfActiveNodeId, setWfActiveNodeId] = useState(null);
-  const [wfTriggerJson, setWfTriggerJson] = useState('{\n  "user": "Sewak",\n  "plan": "pro",\n  "event": "signup"\n}');
   const [wfLogs, setWfLogs] = useState([]);
-  const [wfError, setWfError] = useState('');
 
   const handleRunWorkflow = async (targetNodes = nodes, targetEdges = edges) => {
     if (!targetNodes.length || wfRunning) return;
-    setWfError('');
-    let payload;
-    try {
-      payload = JSON.parse(wfTriggerJson);
-    } catch {
-      setWfError('Invalid JSON in Trigger Payload.');
-      return;
-    }
     setWfRunning(true);
     setWfLogs([]);
     try {
-      await executeOfflineWorkflow(targetNodes, targetEdges, payload, ({ activeNodeId, logs }) => {
-        setWfActiveNodeId(activeNodeId);
-        setWfLogs(logs);
-      });
+      await executeOfflineWorkflow(
+        targetNodes,
+        targetEdges,
+        { user: 'User', plan: 'pro', event: 'run' },
+        ({ activeNodeId, logs }) => {
+          setWfActiveNodeId(activeNodeId);
+          setWfLogs(logs);
+        }
+      );
     } finally {
       setWfRunning(false);
       setWfActiveNodeId(null);
@@ -1091,28 +1085,26 @@ export default function StudioEditor({
           </button>
           <button
             onClick={() => {
-              const nextOpen = !wfOpen;
-              setWfOpen(nextOpen);
-              if (nextOpen && !wfRunning) {
-                if (nodes.length === 0) {
-                  const demo = createWorkflowDemoPreset();
-                  commitGraph(demo.nodes, demo.edges);
-                  setTimeout(() => zoomToBounds(demo.nodes), 30);
-                  handleRunWorkflow(demo.nodes, demo.edges);
-                } else {
-                  handleRunWorkflow(nodes, edges);
-                }
+              if (wfRunning) return;
+              if (nodes.length === 0) {
+                const demo = createWorkflowDemoPreset();
+                commitGraph(demo.nodes, demo.edges);
+                setTimeout(() => zoomToBounds(demo.nodes), 30);
+                handleRunWorkflow(demo.nodes, demo.edges);
+              } else {
+                handleRunWorkflow(nodes, edges);
               }
             }}
             style={{
               ...styles.topTextBtn,
-              background: wfOpen ? 'rgba(82,168,122,0.18)' : 'var(--surface-2)',
-              borderColor: wfOpen ? '#52A87A' : 'var(--border)',
-              color: wfOpen ? '#52A87A' : 'var(--text)',
+              background: wfRunning || wfLogs.length > 0 ? 'rgba(82,168,122,0.18)' : 'var(--surface-2)',
+              borderColor: wfRunning || wfLogs.length > 0 ? '#52A87A' : 'var(--border)',
+              color: wfRunning || wfLogs.length > 0 ? '#52A87A' : 'var(--text)',
             }}
-            title="Run Workflow Automatically"
+            title="Run visual workflow flow on canvas"
           >
-            <Play size={14} /> Workflow
+            {wfRunning ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
+            {wfRunning ? 'Running...' : 'Workflow'}
           </button>
           <button
             onClick={() => setSplitMermaid((s) => !s)}
@@ -1474,7 +1466,8 @@ export default function StudioEditor({
                 if (!s || !t) return null;
                 const { d, labelX, labelY } = buildEdgePath(s, t, edge.routing || 'orthogonal');
                 const isSel = selectedEdgeId === edge.id;
-                const inFlow = flowTrace.traceEdges.has(edge.id);
+                const wfVisitedEdge = wfLogs.some((l) => l.nodeId === edge.source) && (wfActiveNodeId === edge.target || wfLogs.some((l) => l.nodeId === edge.target));
+                const inFlow = flowTrace.traceEdges.has(edge.id) || wfVisitedEdge;
                 return (
                   <g key={edge.id} style={{ pointerEvents: 'auto', cursor: 'pointer' }}>
                     <path
@@ -2282,92 +2275,6 @@ export default function StudioEditor({
               ? 'Replaces this branch’s canvas — Ctrl+Z undoes it.'
               : 'Adds or updates nodes; existing layout is kept.'}
           </div>
-        </div>
-      )}
-
-      {/* OFFLINE WORKFLOW RUNNER */}
-      {wfOpen && (
-        <div style={{ ...styles.aiPanel, right: aiOpen ? 364 : 16, width: 350 }}>
-          <div style={styles.aiHeader}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
-              <Play size={14} color="#52A87A" />
-              Workflow Runner
-            </span>
-            <button onClick={() => setWfOpen(false)} style={styles.miniBtn} aria-label="Close Workflow panel">
-              <X size={14} />
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              onClick={() => {
-                const demo = createWorkflowDemoPreset();
-                commitGraph(demo.nodes, demo.edges);
-                setWfLogs([]);
-                setWfError('');
-                setTimeout(() => zoomToBounds(demo.nodes), 30);
-              }}
-              style={{ ...styles.miniTextBtn, flex: 1, justifyContent: 'center' }}
-            >
-              Load Sample Workflow
-            </button>
-          </div>
-
-          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>
-            Trigger Payload (JSON)
-          </div>
-          <textarea
-            value={wfTriggerJson}
-            onChange={(e) => setWfTriggerJson(e.target.value)}
-            rows={4}
-            spellCheck={false}
-            style={{ ...styles.aiTextarea, fontFamily: 'JetBrains Mono, monospace', fontSize: 11.5 }}
-          />
-
-          <button
-            type="button"
-            disabled={wfRunning || nodes.length === 0}
-            onClick={() => handleRunWorkflow(nodes, edges)}
-            style={{
-              ...styles.aiRunBtn,
-              background: '#52A87A',
-              color: '#fff',
-              opacity: wfRunning || nodes.length === 0 ? 0.55 : 1,
-            }}
-          >
-            {wfRunning ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-            {wfRunning ? 'Executing...' : 'Run Workflow'}
-          </button>
-
-          {wfError && <div style={styles.aiError}>{wfError}</div>}
-
-          {wfLogs.length > 0 && (
-            <div style={{ maxHeight: 190, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {wfLogs.map((log, i) => (
-                <div
-                  key={log.nodeId}
-                  style={{
-                    padding: '7px 9px',
-                    borderRadius: 8,
-                    background: 'var(--bg)',
-                    border: '1px solid var(--border)',
-                    fontSize: 11.5,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, color: '#52A87A' }}>
-                    <span>
-                      {i + 1}. {log.label}
-                    </span>
-                    <span>{log.branch ? `branch: ${log.branch}` : log.role}</span>
-                  </div>
-                  <pre style={{ margin: '4px 0 0', fontSize: 10.5, color: 'var(--text-soft)', whiteSpace: 'pre-wrap', fontFamily: 'JetBrains Mono, monospace' }}>
-                    {JSON.stringify(log.output, null, 2)}
-                  </pre>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
