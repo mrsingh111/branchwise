@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2, X } from 'lucide-react';
 import { SAMPLE_MIND_MAP } from './data/presets';
 import { generateMindMap, loadSettings, saveSettings } from './services/aiProvider';
 import HomeView from './components/HomeView';
@@ -45,6 +45,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsNotice, setSettingsNotice] = useState('');
   const [saveStatus, setSaveStatus] = useState('saved');
+  const [storageNotice, setStorageNotice] = useState('');
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   // Tracks the updateAt stamp last persisted for each document, so autosave only
@@ -52,6 +53,10 @@ export default function App() {
   const savedStampsRef = useRef(new Map());
 
   const stampOf = (doc) => doc?.updatedAt || 0;
+
+  // Storage layers report { ok, error } for every write/delete; surface those
+  // instead of discarding them so a failed save is never silent.
+  const reportStorageFailure = (message) => setStorageNotice(message);
 
   // Hydrate from IndexedDB (with automatic localStorage migration) on mount.
   // Autosave stays disabled until this resolves so the initial seed can never
@@ -83,10 +88,17 @@ export default function App() {
         return;
       }
       Promise.all(pending.map((doc) => saveDocumentToDB(doc))).then((results) => {
+        const failed = [];
         results.forEach((res, i) => {
           if (res?.ok) savedStampsRef.current.set(pending[i].id, stampOf(pending[i]));
+          else failed.push({ title: pending[i].title || 'Untitled', error: res?.error });
         });
-        setSaveStatus(results.every((res) => res?.ok) ? 'saved' : 'error');
+        setSaveStatus(failed.length ? 'error' : 'saved');
+        if (failed.length > 0) {
+          reportStorageFailure(
+            `Could not save “${failed[0].title}”${failed.length > 1 ? ` and ${failed.length - 1} more document(s)` : ''}: ${failed[0].error || 'no writable storage'}. Edits stay on screen but may be lost if you reload.`
+          );
+        }
       });
     }, 300);
     return () => clearTimeout(timer);
@@ -127,13 +139,18 @@ export default function App() {
     );
   };
 
-  const handleCreateDiagram = (title = 'Untitled Diagram', initialData = {}) => {
+  const handleCreateDiagram = async (title = 'Untitled Diagram', initialData = {}) => {
     const newDoc = createDiagramDocument(title, initialData);
     setMaps((prev) => [newDoc, ...prev]);
-    saveDocumentToDB(newDoc);
     savedStampsRef.current.set(newDoc.id, stampOf(newDoc));
     setActiveMapId(newDoc.id);
     setView('studio');
+    const res = await saveDocumentToDB(newDoc);
+    if (!res?.ok) {
+      // Let autosave retry this document instead of treating it as persisted.
+      savedStampsRef.current.delete(newDoc.id);
+      reportStorageFailure(`Could not save the new diagram: ${res?.error || 'no writable storage'}.`);
+    }
   };
 
   const handleSelectTemplate = (tpl) => {
@@ -161,13 +178,22 @@ export default function App() {
         });
       }
     } catch (err) {
-      alert(`Backup import failed: ${err.message}`);
+      reportStorageFailure(`Backup import failed: ${err.message}`);
     }
   };
 
-  const handleDeleteMap = (id) => {
+  const handleDeleteMap = async (id) => {
+    const res = await deleteDocumentFromDB(id);
+    if (!res?.ok) {
+      // Keep it in the list: it is still in storage, so removing it here would
+      // only make it reappear on reload.
+      reportStorageFailure(
+        `Could not delete this document: ${res?.error || 'no writable storage'}. It is still stored on this device.`
+      );
+      return;
+    }
     setMaps((prev) => prev.filter((m) => m.id !== id));
-    deleteDocumentFromDB(id);
+    savedStampsRef.current.delete(id);
     if (activeMapId === id) {
       setView('home');
       setActiveMapId(null);
@@ -228,6 +254,8 @@ export default function App() {
           onUpdateDoc={handleUpdateMap}
           onBack={() => setView('home')}
           onOpenTemplates={() => setTemplatesOpen(true)}
+          settings={settings}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
       )}
 
@@ -240,6 +268,21 @@ export default function App() {
           onBack={() => setView('home')}
           onConvertToMap={handleCreateMap}
         />
+      )}
+
+      {storageNotice && (
+        <div role="alert" style={storageNoticeStyles.wrap}>
+          <AlertTriangle size={16} color="#E06C75" style={{ flexShrink: 0, marginTop: 1 }} />
+          <span style={storageNoticeStyles.text}>{storageNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStorageNotice('')}
+            style={storageNoticeStyles.close}
+            aria-label="Dismiss storage warning"
+          >
+            <X size={14} />
+          </button>
+        </div>
       )}
 
       {generatingTopic && (
@@ -284,6 +327,38 @@ export default function App() {
     </div>
   );
 }
+
+const storageNoticeStyles = {
+  wrap: {
+    position: 'fixed',
+    left: '50%',
+    bottom: 20,
+    transform: 'translateX(-50%)',
+    zIndex: 200,
+    width: 'min(560px, calc(100vw - 32px))',
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: '12px 14px',
+    background: 'var(--surface)',
+    color: 'var(--text)',
+    border: '1px solid rgba(224, 108, 117, 0.55)',
+    borderRadius: 10,
+    boxShadow: '0 10px 28px var(--shadow)',
+    fontSize: 13,
+    lineHeight: 1.45,
+  },
+  text: { flex: 1 },
+  close: {
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--muted)',
+    cursor: 'pointer',
+    padding: 2,
+    display: 'flex',
+    flexShrink: 0,
+  },
+};
 
 const loadingOverlay = {
   position: 'fixed',

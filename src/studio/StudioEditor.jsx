@@ -43,6 +43,8 @@ import {
   MousePointer2,
   Hand,
   LayoutGrid,
+  Loader2,
+  Send,
   X,
 } from 'lucide-react';
 import {
@@ -59,7 +61,6 @@ import {
   detectMermaidType,
   parseMermaid,
   serializeToMermaid,
-  validateMermaid,
 } from '../mermaid/mermaidEngine';
 import { parseCsvToDiagram } from '../mermaid/csvImport';
 import {
@@ -73,6 +74,7 @@ import {
 } from './exportEngine';
 import { loadExportBranding, saveExportBranding } from './exportBranding';
 import { sanitizeExternalUrl, validateAndNormalizeDiagramJson } from './importValidation';
+import { generateDiagramWithAI, normalizeAiDiagram } from '../services/aiProvider';
 import BranchHistoryDrawer from './BranchHistoryDrawer';
 import {
   createBranchSnapshot,
@@ -194,6 +196,8 @@ export default function StudioEditor({
   onUpdateDoc,
   onBack,
   onOpenTemplates,
+  settings = {},
+  onOpenSettings,
 }) {
   const activeBranch = useMemo(() => getActiveBranch(doc), [doc]);
   const nodes = activeBranch?.nodes || [];
@@ -232,6 +236,13 @@ export default function StudioEditor({
   const [mermaidCode, setMermaidCode] = useState(() => activeBranch?.mermaidSource || serializeToMermaid(nodes, edges));
   const [mermaidType, setMermaidType] = useState(() => detectMermaidType(activeBranch?.mermaidSource || '') || 'flowchart');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiMode, setAiMode] = useState('build'); // 'build' | 'edit'
+  const [aiInput, setAiInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiSummary, setAiSummary] = useState('');
+
   const [exportOpen, setExportOpen] = useState(false);
   const [exportTransparent, setExportTransparent] = useState(false);
   const [exportScale, setExportScale] = useState(2);
@@ -788,6 +799,86 @@ export default function StudioEditor({
     onUpdateDoc((prev) => updateActiveBranch(prev, { mermaidSource: generated }));
   };
 
+  // AI diagram builder/editor (BYOK) — shares the mind-map module's provider settings.
+  const aiHasKey = Boolean(
+    settings?.apiKey?.trim() ||
+      settings?.baseUrl?.includes('localhost') ||
+      settings?.baseUrl?.includes('127.0.0.1')
+  );
+
+  const handleRunAI = async () => {
+    const instruction = aiInput.trim();
+    if (!instruction || aiLoading) return;
+    setAiLoading(true);
+    setAiError('');
+    setAiSummary('');
+    try {
+      const result = await generateDiagramWithAI(instruction, settings, { mode: aiMode, nodes, edges });
+      const normalized = normalizeAiDiagram(result);
+      if (normalized.nodes.length === 0) throw new Error('The AI response contained no usable nodes.');
+
+      let nextNodes = normalized.nodes;
+      let nextEdges = normalized.edges;
+
+      if (aiMode === 'build') {
+        nextNodes = autoLayoutNodes(normalized.nodes, normalized.edges, 'TD');
+      } else {
+        // Modify keeps the current layout and only places genuinely new nodes.
+        const byId = new Map(nodes.map((n) => [n.id, n]));
+        const byLabel = new Map(nodes.map((n) => [n.label.trim().toLowerCase(), n]));
+        const remap = new Map();
+        const kept = [];
+        const added = [];
+        for (const n of normalized.nodes) {
+          const keep = byId.get(n.id) || byLabel.get(n.label.trim().toLowerCase());
+          if (keep) {
+            remap.set(n.id, keep.id);
+            kept.push({
+              ...n,
+              id: keep.id,
+              x: keep.x,
+              y: keep.y,
+              w: keep.w,
+              h: keep.h,
+              fill: keep.fill,
+              stroke: keep.stroke,
+              textColor: keep.textColor,
+            });
+          } else {
+            remap.set(n.id, n.id);
+            added.push(n);
+          }
+        }
+        const maxY = kept.length ? Math.max(...kept.map((n) => n.y + n.h)) : 140;
+        const minX = kept.length ? Math.min(...kept.map((n) => n.x)) : 100;
+        added.forEach((n, i) => {
+          n.x = minX + (i % 4) * 230;
+          n.y = maxY + 90 + Math.floor(i / 4) * 150;
+        });
+        nextNodes = [...kept, ...added];
+        nextEdges = normalized.edges
+          .map((e, i) => ({
+            ...e,
+            id: `ai_e${i + 1}`,
+            source: remap.get(e.source) || e.source,
+            target: remap.get(e.target) || e.target,
+          }))
+          .filter((e) => e.source !== e.target);
+      }
+
+      commitGraph(nextNodes, nextEdges);
+      setSelectedNodeIds([]);
+      setSelectedEdgeId(null);
+      zoomToBounds(nextNodes);
+      setAiSummary(result.summary || `Updated the canvas with ${nextNodes.length} nodes.`);
+      setAiInput('');
+    } catch (err) {
+      setAiError(err?.message || 'AI request failed.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   // Validation inside Find tab
   const diagramWarnings = useMemo(() => {
     const warns = [];
@@ -996,6 +1087,18 @@ export default function StudioEditor({
         </div>
 
         <div style={styles.topGroup}>
+          <button
+            onClick={() => setAiOpen((o) => !o)}
+            style={{
+              ...styles.topTextBtn,
+              background: aiOpen ? 'rgba(110,138,230,0.18)' : 'var(--surface-2)',
+              borderColor: aiOpen ? '#6E8AE6' : 'var(--border)',
+              color: aiOpen ? '#6E8AE6' : 'var(--text)',
+            }}
+            title="AI diagram builder (BYOK)"
+          >
+            <Sparkles size={14} /> AI
+          </button>
           <button
             onClick={() => setSplitMermaid((s) => !s)}
             style={{
@@ -1964,6 +2067,79 @@ export default function StudioEditor({
         onRestoreSnapshot={(verId) => onUpdateDoc((prev) => restoreBranchSnapshot(prev, verId))}
       />
 
+      {/* AI ASSISTANT PANEL */}
+      {aiOpen && (
+        <div style={styles.aiPanel}>
+          <div style={styles.aiHeader}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
+              <Sparkles size={14} color="#6E8AE6" />
+              {aiMode === 'build' ? 'AI Diagram Builder' : 'AI Diagram Editor'}
+            </span>
+            <button onClick={() => setAiOpen(false)} style={styles.miniBtn} aria-label="Close AI panel">
+              <X size={14} />
+            </button>
+          </div>
+
+          <div style={styles.aiModeRow}>
+            <button
+              type="button"
+              onClick={() => setAiMode('build')}
+              style={{ ...styles.aiModeBtn, ...(aiMode === 'build' ? styles.aiModeBtnActive : {}) }}
+            >
+              Build
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiMode('edit')}
+              style={{ ...styles.aiModeBtn, ...(aiMode === 'edit' ? styles.aiModeBtnActive : {}) }}
+            >
+              Modify
+            </button>
+          </div>
+
+          <textarea
+            value={aiInput}
+            onChange={(e) => setAiInput(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') handleRunAI();
+            }}
+            rows={3}
+            placeholder={
+              aiMode === 'build'
+                ? 'e.g. "CI/CD pipeline with staging gate and rollback"'
+                : 'e.g. "Add a Redis cache between the API and the database"'
+            }
+            style={styles.aiTextarea}
+          />
+
+          <button
+            onClick={handleRunAI}
+            disabled={aiLoading || !aiInput.trim()}
+            style={{ ...styles.aiRunBtn, opacity: aiLoading || !aiInput.trim() ? 0.55 : 1 }}
+          >
+            {aiLoading ? <Loader2 size={14} className="spin" /> : <Send size={14} />}
+            {aiLoading ? 'Thinking...' : aiMode === 'build' ? 'Generate diagram' : 'Apply AI edit'}
+          </button>
+
+          {!aiHasKey && (
+            <div style={styles.aiHint}>
+              Demo mode — no API key set.{' '}
+              <button type="button" onClick={onOpenSettings} style={styles.aiLinkBtn}>
+                Connect a key
+              </button>{' '}
+              to get real diagrams from your model.
+            </div>
+          )}
+          {aiError && <div style={styles.aiError}>{aiError}</div>}
+          {!aiError && aiSummary && <div style={styles.aiSummary}>{aiSummary}</div>}
+          <div style={styles.aiFootnote}>
+            {aiMode === 'build'
+              ? 'Replaces this branch’s canvas — Ctrl+Z undoes it.'
+              : 'Adds or updates nodes; existing layout is kept.'}
+          </div>
+        </div>
+      )}
+
       {/* EXPORT MODAL */}
       {exportOpen && (
         <div style={styles.modalBackdrop} onClick={() => setExportOpen(false)}>
@@ -2204,6 +2380,83 @@ const styles = {
   },
   zoomText: { fontSize: 12, fontWeight: 600, minWidth: 42, textAlign: 'center', color: 'var(--text-soft)' },
   divider: { width: 1, height: 18, background: 'var(--border)', margin: '0 2px' },
+  aiPanel: {
+    position: 'fixed',
+    top: 58,
+    right: 14,
+    width: 320,
+    background: 'var(--surface)',
+    border: '1px solid var(--border-strong)',
+    borderRadius: 10,
+    padding: 12,
+    zIndex: 60,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    boxShadow: '0 14px 34px rgba(0,0,0,0.4)',
+  },
+  aiHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  aiModeRow: { display: 'flex', gap: 3, background: 'var(--bg)', borderRadius: 7, padding: 3 },
+  aiModeBtn: {
+    flex: 1,
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--muted)',
+    fontSize: 12,
+    fontWeight: 600,
+    padding: '5px 0',
+    borderRadius: 5,
+    cursor: 'pointer',
+  },
+  aiModeBtnActive: { background: 'var(--surface-2)', color: 'var(--text)', boxShadow: '0 1px 2px var(--shadow)' },
+  aiTextarea: {
+    width: '100%',
+    minHeight: 64,
+    resize: 'vertical',
+    background: 'var(--bg)',
+    border: '1px solid var(--border)',
+    borderRadius: 7,
+    color: 'var(--text)',
+    fontSize: 12.5,
+    lineHeight: 1.45,
+    padding: '8px 10px',
+    fontFamily: 'inherit',
+  },
+  aiRunBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 32,
+    border: 'none',
+    borderRadius: 7,
+    background: '#6E8AE6',
+    color: '#fff',
+    fontSize: 12.5,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  aiHint: { fontSize: 11.5, color: 'var(--muted)', lineHeight: 1.5 },
+  aiLinkBtn: {
+    background: 'none',
+    border: 'none',
+    color: '#6E8AE6',
+    fontSize: 11.5,
+    padding: 0,
+    cursor: 'pointer',
+    textDecoration: 'underline',
+  },
+  aiError: {
+    fontSize: 11.5,
+    color: '#E06C75',
+    background: 'rgba(224,108,117,0.12)',
+    border: '1px solid rgba(224,108,117,0.35)',
+    borderRadius: 6,
+    padding: '6px 8px',
+    lineHeight: 1.45,
+  },
+  aiSummary: { fontSize: 11.5, color: 'var(--text-soft)', lineHeight: 1.45 },
+  aiFootnote: { fontSize: 11, color: 'var(--muted)', lineHeight: 1.45 },
   dropdown: {
     position: 'absolute',
     top: 34,

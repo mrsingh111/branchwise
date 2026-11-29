@@ -39,9 +39,9 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 | :---: | :---: |
 | ![Template Gallery](docs/screenshots/template-gallery.png) | ![Export Modal](docs/screenshots/export-modal.png) |
 
-| Exported Diagram Sample (PNG/SVG) | Home Workspace |
-| :---: | :---: |
-| ![Exported Diagram Sample](docs/screenshots/exported-diagram-sample.png) | ![Home Workspace](docs/screenshots/home-workspace.png) |
+| Exported Diagram Sample (PNG/SVG) |
+| :---: |
+| ![Exported Diagram Sample](docs/screenshots/exported-diagram-sample.png) |
 
 | Mobile View (`390×844`) | AI API Configuration |
 | :---: | :---: |
@@ -63,6 +63,7 @@ Open `http://localhost:5173/` in your browser.
 ### Production Build, Testing & Deployment
 
 ```bash
+npm run lint   # ESLint (flat config, React + hooks)
 npm test       # Run Vitest automated test suite
 npm run build  # Build production bundle into dist/
 npm run preview

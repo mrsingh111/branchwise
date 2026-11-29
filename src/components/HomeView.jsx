@@ -12,7 +12,6 @@ import {
   X,
   FileText,
   LayoutTemplate,
-  Code2,
   PlusSquare,
   Download,
   Upload,

@@ -617,3 +617,244 @@ export async function thinkItThroughChat(messages, settings) {
     false
   );
 }
+
+// --- Pro Diagram Studio: AI graph generation & editing (BYOK) ---
+
+export const DIAGRAM_SHAPES = [
+  'rect',
+  'rounded',
+  'diamond',
+  'database',
+  'start',
+  'end',
+  'circle',
+  'document',
+  'sticky',
+  'text',
+  'service',
+  'api',
+  'queue',
+  'cloud',
+  'server',
+  'firewall',
+  'switch',
+  'class',
+  'er_table',
+];
+
+const SHAPE_DIMENSIONS = {
+  rect: { w: 165, h: 64 },
+  rounded: { w: 165, h: 64 },
+  diamond: { w: 150, h: 92 },
+  database: { w: 145, h: 90 },
+  start: { w: 145, h: 52 },
+  end: { w: 145, h: 52 },
+  circle: { w: 98, h: 98 },
+  document: { w: 165, h: 72 },
+  sticky: { w: 165, h: 110 },
+  text: { w: 150, h: 48 },
+  service: { w: 170, h: 68 },
+  api: { w: 170, h: 68 },
+  queue: { w: 175, h: 64 },
+  cloud: { w: 175, h: 74 },
+  server: { w: 165, h: 70 },
+  firewall: { w: 165, h: 68 },
+  switch: { w: 165, h: 68 },
+  class: { w: 195, h: 128 },
+  er_table: { w: 195, h: 128 },
+};
+
+const DIAGRAM_SCHEMA = `Return ONLY valid JSON with this exact schema:
+{
+  "summary": "one sentence describing what the diagram shows",
+  "nodes": [{ "id": "n1", "label": "short label", "shape": "rect" }],
+  "edges": [{ "source": "n1", "target": "n2", "label": "optional edge label" }]
+}
+Rules: at most 18 nodes; labels under 6 words; every edge must reference ids that exist in "nodes"; no self-loops.`;
+
+function slugId(raw, index, used) {
+  const base =
+    String(raw || '')
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .replace(/^_+|_+$/g, '') || `n${index + 1}`;
+  let id = base;
+  let n = 2;
+  while (used.has(id)) {
+    id = `${base}_${n++}`;
+  }
+  used.add(id);
+  return id;
+}
+
+// Turns an untrusted model response into nodes/edges the canvas can safely render.
+export function normalizeAiDiagram(raw, layerId = 'layer_default') {
+  const rawNodes = Array.isArray(raw?.nodes) ? raw.nodes : [];
+  const used = new Set();
+  const idMap = new Map();
+  const nodes = [];
+
+  rawNodes.slice(0, 30).forEach((n, i) => {
+    const label = String(n?.label ?? n?.text ?? n?.name ?? n?.title ?? '')
+      .trim()
+      .slice(0, 80);
+    if (!label) return;
+    const shape = DIAGRAM_SHAPES.includes(n?.shape) ? n.shape : 'rect';
+    const dims = SHAPE_DIMENSIONS[shape] || SHAPE_DIMENSIONS.rect;
+    const id = slugId(n?.id, i, used);
+    // First occurrence wins so edges keep pointing at the node that kept the id.
+    if (n?.id !== undefined && !idMap.has(String(n.id))) idMap.set(String(n.id), id);
+    nodes.push({
+      id,
+      label,
+      shape,
+      x: 100,
+      y: 100,
+      w: dims.w,
+      h: dims.h,
+      fill: '',
+      stroke: '',
+      textColor: '',
+      fontSize: 13,
+      layerId,
+      locked: false,
+      groupId: null,
+      metadata: {},
+    });
+  });
+
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const rawEdges = Array.isArray(raw?.edges) ? raw.edges : [];
+  const edges = [];
+  const seen = new Set();
+
+  rawEdges.slice(0, 80).forEach((e, i) => {
+    const s = idMap.get(String(e?.source)) || String(e?.source ?? '');
+    const t = idMap.get(String(e?.target)) || String(e?.target ?? '');
+    if (!nodeIds.has(s) || !nodeIds.has(t) || s === t) return;
+    const key = `${s}>${t}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    edges.push({
+      id: `ai_e${i + 1}`,
+      source: s,
+      target: t,
+      label: String(e?.label ?? '').trim().slice(0, 40),
+      routing: 'orthogonal',
+      lineStyle: 'solid',
+      arrowEnd: 'arrow',
+      arrowStart: 'none',
+      stroke: '',
+      strokeWidth: 2,
+      layerId,
+    });
+  });
+
+  return { nodes, edges, summary: String(raw?.summary || '').trim() };
+}
+
+function buildDemoDiagram(instruction, mode, currentNodes, currentEdges) {
+  if (mode === 'edit' && currentNodes.length > 0) {
+    const anchor = currentNodes[currentNodes.length - 1];
+    const label =
+      instruction
+        .replace(/^(add|create|make|insert|include)\s+(a|an|the)?\s*/i, '')
+        .split(/\s+/)
+        .slice(0, 5)
+        .join(' ')
+        .trim() || 'New step';
+    return {
+      summary: `Demo edit: added “${label}” after “${anchor.label}”. Connect an API key in Settings for real AI output.`,
+      nodes: [
+        ...currentNodes.map((n) => ({ id: n.id, label: n.label, shape: n.shape })),
+        { id: 'ai_new_1', label, shape: 'rect' },
+      ],
+      edges: [
+        ...currentEdges.map((e) => ({ source: e.source, target: e.target, label: e.label || '' })),
+        { source: anchor.id, target: 'ai_new_1', label: '' },
+      ],
+    };
+  }
+
+  const topic =
+    instruction
+      .replace(/^(make|create|build|draw|generate|design|add)\s+(a|an|the)?\s*/i, '')
+      .trim()
+      .slice(0, 60) || 'Untitled diagram';
+
+  return {
+    summary: `Demo diagram for “${topic}”. Connect an API key in Settings for real AI output.`,
+    nodes: [
+      { id: 'n1', label: topic, shape: 'start' },
+      { id: 'n2', label: 'Define requirements', shape: 'rect' },
+      { id: 'n3', label: 'Build core flow', shape: 'rect' },
+      { id: 'n4', label: 'Validated?', shape: 'diamond' },
+      { id: 'n5', label: 'Fix gaps', shape: 'rect' },
+      { id: 'n6', label: 'Ship', shape: 'end' },
+    ],
+    edges: [
+      { source: 'n1', target: 'n2', label: '' },
+      { source: 'n2', target: 'n3', label: '' },
+      { source: 'n3', target: 'n4', label: '' },
+      { source: 'n4', target: 'n5', label: 'No' },
+      { source: 'n5', target: 'n3', label: 'iterate' },
+      { source: 'n4', target: 'n6', label: 'Yes' },
+    ],
+  };
+}
+
+export async function generateDiagramWithAI(
+  prompt,
+  settings,
+  { mode = 'build', nodes = [], edges = [] } = {}
+) {
+  const instruction = String(prompt || '').trim();
+  if (!instruction) throw new Error('Describe the diagram you want first.');
+  const layerId = nodes[0]?.layerId || 'layer_default';
+
+  if (assertApiOrDemo(settings) === 'demo') {
+    await new Promise((r) => setTimeout(r, 500));
+    return buildDemoDiagram(instruction, mode, nodes, edges);
+  }
+
+  const currentGraph =
+    mode === 'edit' && nodes.length > 0
+      ? `\n\nCurrent diagram — return the COMPLETE updated diagram and keep the ids of unchanged nodes:\n${JSON.stringify(
+          {
+            nodes: nodes.map((n) => ({ id: n.id, label: n.label, shape: n.shape })),
+            edges: edges.map((e) => ({ source: e.source, target: e.target, label: e.label || '' })),
+          },
+          null,
+          2
+        )}`
+      : '';
+
+  const systemPrompt = `${settings.customSystemPrompt}
+You design technical diagrams: flowcharts, software architecture, system design, UML, ER, network and process diagrams.
+${DIAGRAM_SCHEMA}
+Allowed shapes: ${DIAGRAM_SHAPES.join(', ')}.
+Match shapes to meaning: diamond for decisions, database for storage, queue for async work, cloud for external systems, service/api for services, start/end for flow boundaries.`;
+
+  const userPrompt =
+    mode === 'edit' && nodes.length > 0
+      ? `Edit this diagram: ${instruction}${currentGraph}`
+      : `Create a diagram for: ${instruction}`;
+
+  const content = await callChatCompletion(
+    [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    settings,
+    true
+  );
+
+  const parsed = extractJson(content);
+  const normalized = normalizeAiDiagram(parsed, layerId);
+  if (normalized.nodes.length === 0) {
+    throw new Error('The AI returned no usable nodes. Try a more specific description.');
+  }
+  return {
+    ...normalized,
+    summary: normalized.summary || `Generated ${normalized.nodes.length} nodes.`,
+  };
+}
