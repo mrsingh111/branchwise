@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   MessageSquare,
   Settings,
   Trash2,
-  Sun,
-  Moon,
+  Check,
+  ChevronDown,
   HelpCircle,
   Heart,
   X,
@@ -89,7 +89,6 @@ export default function HomeView({
   maps,
   settings,
   theme,
-  onToggleTheme,
   onSetTheme,
   onCreateMap,
   onCreateDiagram,
@@ -108,13 +107,35 @@ export default function HomeView({
   const [sourceOpen, setSourceOpen] = useState(false);
   const [sourceText, setSourceText] = useState('');
   const [supportOpen, setSupportOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const themeMenuRef = useRef(null);
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 640 : false));
 
-  React.useEffect(() => {
+  useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth < 640);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  useEffect(() => {
+    if (!themeMenuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setThemeMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [themeMenuOpen]);
+
+  const currentTheme = THEMES.find((t) => t.id === theme) || THEMES[0];
 
   const isLive = Boolean(
     settings.apiKey?.trim() ||
@@ -174,21 +195,72 @@ export default function HomeView({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 10 }}>
           {onSetTheme && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }} title="Choose a premium theme">
-              <Palette size={14} color="var(--muted)" />
-              <select
-                value={theme}
-                onChange={(e) => onSetTheme(e.target.value)}
+            <div ref={themeMenuRef} style={styles.themePickerWrap}>
+              <button
+                type="button"
+                onClick={() => setThemeMenuOpen((o) => !o)}
+                className="ml-btn"
+                style={{
+                  ...styles.themeTrigger,
+                  height: isMobile ? 30 : 36,
+                  padding: isMobile ? '0 8px' : '0 12px',
+                  borderColor: themeMenuOpen ? 'var(--border-strong)' : 'var(--border)',
+                }}
                 aria-label="Choose theme"
-                style={styles.themeSelect}
+                aria-expanded={themeMenuOpen}
+                title="Choose workspace theme"
               >
-                {THEMES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <span style={{ ...styles.themeSwatchDot, background: currentTheme.swatch }} />
+                <Palette size={13} color="var(--muted)" />
+                {!isMobile && <span style={{ fontSize: 13, fontWeight: 500 }}>{currentTheme.label}</span>}
+                <ChevronDown
+                  size={13}
+                  color="var(--muted)"
+                  style={{
+                    transform: themeMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.15s ease',
+                  }}
+                />
+              </button>
+              {themeMenuOpen && (
+                <div style={styles.themeDropdown} role="listbox" aria-label="Theme options">
+                  <div className="mono" style={styles.themeDropdownHeader}>
+                    WORKSPACE THEME
+                  </div>
+                  {THEMES.map((t) => {
+                    const active = t.id === theme;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => {
+                          onSetTheme(t.id);
+                          setThemeMenuOpen(false);
+                        }}
+                        className="ml-row"
+                        style={{
+                          ...styles.themeOption,
+                          ...(active ? styles.themeOptionActive : {}),
+                        }}
+                      >
+                        <span style={{ ...styles.themeSwatchDotLg, background: t.swatch }} />
+                        <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                          <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                            {t.label}
+                          </span>
+                          <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>
+                            {t.description}
+                          </span>
+                        </span>
+                        {active && <Check size={14} color="var(--accent)" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
           <button
             type="button"
@@ -204,19 +276,6 @@ export default function HomeView({
           >
             <Heart size={isMobile ? 13 : 15} color="#E06C52" />
             <span>Support</span>
-          </button>
-          <button
-            onClick={onToggleTheme}
-            className="ml-btn"
-            style={{
-              ...styles.iconBtn,
-              width: isMobile ? 30 : 36,
-              height: isMobile ? 30 : 36,
-            }}
-            title={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? <Sun size={isMobile ? 14 : 16} /> : <Moon size={isMobile ? 14 : 16} />}
           </button>
           <button
             onClick={onOpenSettings}
@@ -655,6 +714,8 @@ const styles = {
     overflowY: 'auto',
   },
   header: {
+    position: 'relative',
+    zIndex: 50,
     width: '100%',
     borderBottom: '1px solid var(--border)',
     padding: '12px 16px',
@@ -713,17 +774,70 @@ const styles = {
     padding: '0 10px',
     cursor: 'pointer',
   },
-  themeSelect: {
+  themePickerWrap: {
+    position: 'relative',
+  },
+  themeTrigger: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 7,
     background: 'var(--surface)',
-    border: '1px solid var(--border)',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'var(--border)',
     color: 'var(--text)',
-    borderRadius: 6,
-    height: 30,
-    padding: '0 6px',
-    fontSize: 12.5,
-    fontWeight: 500,
+    borderRadius: 7,
     cursor: 'pointer',
-    outline: 'none',
+  },
+  themeSwatchDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 999,
+    border: '1px solid var(--border-strong)',
+    flexShrink: 0,
+  },
+  themeSwatchDotLg: {
+    width: 16,
+    height: 16,
+    borderRadius: 999,
+    border: '1px solid var(--border-strong)',
+    flexShrink: 0,
+  },
+  themeDropdown: {
+    position: 'absolute',
+    top: 'calc(100% + 8px)',
+    right: 0,
+    width: 244,
+    background: 'var(--surface)',
+    border: '1px solid var(--border-strong)',
+    borderRadius: 11,
+    padding: 6,
+    boxShadow: '0 14px 36px var(--shadow)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 3,
+    zIndex: 40,
+  },
+  themeDropdownHeader: {
+    fontSize: 10,
+    letterSpacing: 0.9,
+    color: 'var(--muted)',
+    padding: '4px 8px 6px',
+  },
+  themeOption: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%',
+    padding: '8px 9px',
+    borderRadius: 8,
+    border: '1px solid transparent',
+    background: 'transparent',
+    cursor: 'pointer',
+  },
+  themeOptionActive: {
+    background: 'var(--surface-2)',
+    borderColor: 'var(--border-strong)',
   },
   kbd: {
     fontSize: 11,
