@@ -23,8 +23,10 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 - **3-Level Interactive Knowledge Maps:** Radial, Tree, and Org layouts with automatic overlap resolution, inline editing, Recall blur mode, Mastery tracking, Cross-Node Synthesis, Map-Aware Q&A, Retention Quizzes (available for **Mind Maps** only, not Studio diagrams or templates), and Reasoning Chat.
 - **Bring Your Own Key (11 Providers + Demo Mode):** Supports OpenRouter, Groq, OpenAI, OpenCode Zen, DeepSeek, Together AI, Mistral, xAI Grok, Google Gemini, Ollama, and LM Studio, plus offline Demo mode.
 
-### Themes
+### Update 1.0
+- **Mind Map & Studio Map Selector:** Switch between **Mind Map** (3-level knowledge tree with Retention Quiz) and **Studio Map** (editable node-and-connector diagram) directly from the Home prompt bar and Explore Topics.
 - **5 Themes:** Midnight, Light Pro, Ocean, Forest, and Sunset — pick one from Home, and it is saved locally.
+- **Expanded Mind Map Export:** PNG and SVG exports now include expanded Level 3 detail cards reliably.
 
 ---
 

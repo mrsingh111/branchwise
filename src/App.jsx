@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, Loader2, X } from 'lucide-react';
 import { SAMPLE_MIND_MAP } from './data/presets';
 import { normalizeTheme } from './data/themes';
-import { generateMindMap, loadSettings, saveSettings } from './services/aiProvider';
+import { generateDiagramWithAI, generateMindMap, loadSettings, saveSettings, normalizeAiDiagram } from './services/aiProvider';
+import { autoLayoutNodes } from './mermaid/mermaidEngine';
 import HomeView from './components/HomeView';
 import MindMapView from './components/MindMapView';
 import ThinkChatView from './components/ThinkChatView';
@@ -154,6 +155,26 @@ export default function App() {
     }
   };
 
+  const handleCreateStudioFromTopic = async (topic, sourceText = '') => {
+    const cleanTitle = (topic || '').trim() || 'AI Diagram';
+    const prompt = sourceText ? `${cleanTitle}\n\n${sourceText}` : cleanTitle;
+    setGeneratingTopic(cleanTitle);
+    try {
+      const result = await generateDiagramWithAI(prompt, settings, { mode: 'build' });
+      const normalized = normalizeAiDiagram(result);
+      const layoutedNodes = autoLayoutNodes(normalized.nodes, normalized.edges, 'TD');
+      await handleCreateDiagram(cleanTitle, {
+        nodes: layoutedNodes,
+        edges: normalized.edges,
+      });
+    } catch (err) {
+      setSettingsNotice(err.message);
+      setSettingsOpen(true);
+    } finally {
+      setGeneratingTopic('');
+    }
+  };
+
   const handleSelectTemplate = (tpl) => {
     handleCreateDiagram(tpl.title, {
       nodes: JSON.parse(JSON.stringify(tpl.nodes || [])),
@@ -217,6 +238,7 @@ export default function App() {
           onSetTheme={setTheme}
           onCreateMap={handleCreateMap}
           onCreateDiagram={handleCreateDiagram}
+          onCreateStudioFromTopic={handleCreateStudioFromTopic}
           onOpenTemplates={() => setTemplatesOpen(true)}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}

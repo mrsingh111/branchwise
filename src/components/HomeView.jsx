@@ -93,6 +93,7 @@ export default function HomeView({
   onSetTheme,
   onCreateMap,
   onCreateDiagram,
+  onCreateStudioFromTopic,
   onOpenTemplates,
   onExportBackup,
   onImportBackup,
@@ -103,6 +104,7 @@ export default function HomeView({
   onOpenSettings,
 }) {
   const [input, setInput] = useState('');
+  const [buildTarget, setBuildTarget] = useState('mindmap'); // 'mindmap' | 'studio'
   const [sourceOpen, setSourceOpen] = useState(false);
   const [sourceText, setSourceText] = useState('');
   const [supportOpen, setSupportOpen] = useState(false);
@@ -131,7 +133,11 @@ export default function HomeView({
     setInput('');
     setSourceText('');
     setSourceOpen(false);
-    onCreateMap(topic || 'Source Notes', src);
+    if (buildTarget === 'studio' && onCreateStudioFromTopic) {
+      onCreateStudioFromTopic(topic || 'AI Diagram', src);
+    } else {
+      onCreateMap(topic || 'Source Notes', src);
+    }
   };
 
   return (
@@ -147,6 +153,23 @@ export default function HomeView({
             <circle cx="17.5" cy="17" r="2.3" fill="#52A87A" />
           </svg>
           <span style={{ ...styles.wordmark, fontSize: isMobile ? 15 : 18 }}>Branchwise</span>
+          <span
+            className="mono"
+            style={{
+              fontSize: 10.5,
+              fontWeight: 600,
+              color: 'var(--text-soft)',
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              borderRadius: 999,
+              padding: '2px 8px',
+              letterSpacing: 0.3,
+              whiteSpace: 'nowrap',
+            }}
+            title="Update 1.0: Mind Map / Studio Map selector, 5 themes, and expanded Mind Map export"
+          >
+            Update 1.0
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 10 }}>
@@ -246,6 +269,33 @@ export default function HomeView({
           </p>
 
           <form onSubmit={handleBuildMap} className="ml-input-box" style={styles.promptBox}>
+            <div style={styles.targetModeRow} role="group" aria-label="Workspace mode">
+              <button
+                type="button"
+                onClick={() => setBuildTarget('mindmap')}
+                style={{
+                  ...styles.targetModeBtn,
+                  ...(buildTarget === 'mindmap' ? styles.targetModeBtnActive : {}),
+                }}
+              >
+                Mind Map
+              </button>
+              <button
+                type="button"
+                onClick={() => setBuildTarget('studio')}
+                style={{
+                  ...styles.targetModeBtn,
+                  ...(buildTarget === 'studio' ? styles.targetModeBtnActive : {}),
+                }}
+              >
+                Studio Map
+              </button>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 6 }}>
+                {buildTarget === 'studio'
+                  ? 'Editable nodes & connectors in Studio'
+                  : '3-level knowledge tree with Quiz'}
+              </span>
+            </div>
             <div style={styles.promptRow}>
               <input
                 value={input}
@@ -253,6 +303,8 @@ export default function HomeView({
                 placeholder={
                   sourceOpen
                     ? 'Optional title for your pasted notes/article...'
+                    : buildTarget === 'studio'
+                    ? 'Describe a flowchart, architecture, or workflow...'
                     : 'Enter a topic, concept, or question...'
                 }
                 style={styles.promptInput}
@@ -282,7 +334,15 @@ export default function HomeView({
                   <span>Chat</span>
                 </button>
                 <button type="submit" className="ml-btn" style={styles.buildBtn}>
-                  <span>{sourceOpen && sourceText.trim() ? 'Extract Map' : 'Build Map'}</span>
+                  <span>
+                    {buildTarget === 'studio'
+                      ? sourceOpen && sourceText.trim()
+                        ? 'Extract Studio'
+                        : 'Build Studio'
+                      : sourceOpen && sourceText.trim()
+                      ? 'Extract Map'
+                      : 'Build Map'}
+                  </span>
                   <ArrowRight size={14} />
                 </button>
               </div>
@@ -521,7 +581,11 @@ export default function HomeView({
                 return (
                   <button
                     key={idx}
-                    onClick={() => onCreateMap(t.title)}
+                    onClick={() =>
+                      buildTarget === 'studio' && onCreateStudioFromTopic
+                        ? onCreateStudioFromTopic(t.title)
+                        : onCreateMap(t.title)
+                    }
                     className="ml-row"
                     style={styles.topicCard}
                   >
@@ -668,6 +732,30 @@ const styles = {
     border: '1px solid var(--border)',
     borderRadius: 5,
     padding: '2px 5px',
+  },
+  targetModeRow: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    padding: '8px 10px 4px',
+  },
+  targetModeBtn: {
+    background: 'transparent',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'var(--border)',
+    color: 'var(--muted)',
+    borderRadius: 6,
+    padding: '4px 10px',
+    fontSize: 12,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  targetModeBtnActive: {
+    background: 'var(--accent)',
+    borderColor: 'var(--accent)',
+    color: 'var(--accent-inv)',
   },
   main: {
     width: '100%',
