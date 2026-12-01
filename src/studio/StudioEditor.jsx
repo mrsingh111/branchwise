@@ -207,9 +207,15 @@ export default function StudioEditor({
   onOpenSettings,
 }) {
   const activeBranch = useMemo(() => getActiveBranch(doc), [doc]);
-  const nodes = activeBranch?.nodes || [];
-  const edges = activeBranch?.edges || [];
-  const layers = activeBranch?.layers || [{ id: 'layer_default', name: 'Default Layer', visible: true, locked: false }];
+  // Memoize these so their identity is stable between renders. A fresh
+  // `|| []` / `|| [{...}]` array on every render made every downstream
+  // useMemo/useCallback re-run and tripped exhaustive-deps warnings.
+  const nodes = useMemo(() => activeBranch?.nodes || [], [activeBranch]);
+  const edges = useMemo(() => activeBranch?.edges || [], [activeBranch]);
+  const layers = useMemo(
+    () => activeBranch?.layers || [{ id: 'layer_default', name: 'Default Layer', visible: true, locked: false }],
+    [activeBranch]
+  );
 
   const isMobileInit = typeof window !== 'undefined' && window.innerWidth < 768;
   const [isNarrow, setIsNarrow] = useState(isMobileInit);
@@ -297,15 +303,21 @@ export default function StudioEditor({
   const interactionRef = useRef(null);
   const spaceHeldRef = useRef(false);
 
-  // Sync mermaid code when switching branches
+  // Sync mermaid code when switching branches. Depend on the whole branch
+  // (not just its id) so exhaustive-deps is satisfied, but only sync when
+  // the branch id actually changes — otherwise every edit would reset the
+  // editor, viewport, selection and undo stack.
+  const syncedBranchIdRef = useRef(activeBranch?.id);
   useEffect(() => {
+    if (syncedBranchIdRef.current === activeBranch?.id) return;
+    syncedBranchIdRef.current = activeBranch?.id;
     setMermaidCode(activeBranch?.mermaidSource || serializeToMermaid(activeBranch?.nodes || [], activeBranch?.edges || []));
     setViewport(activeBranch?.viewport || { x: 80, y: 80, zoom: 1 });
     setSelectedNodeIds([]);
     setSelectedEdgeId(null);
     setUndoStack([]);
     setRedoStack([]);
-  }, [activeBranch?.id]);
+  }, [activeBranch]);
 
   // Persist pan/zoom back onto the active branch (debounced) so viewport state
   // survives branch switches and reloads. The first render after a branch switch
@@ -326,15 +338,22 @@ export default function StudioEditor({
     return () => clearTimeout(timer);
   }, [viewport, activeBranch?.id, activeBranch?.viewport, onUpdateDoc]);
 
-  // Periodic automatic snapshot every 90s if nodes exist
+  // Periodic automatic snapshot every 90s if nodes exist. onUpdateDoc is
+  // read through a ref so the 90s timer is not reset on every parent
+  // re-render (the parent recreates onUpdateDoc each render). The timer
+  // only resets when the branch changes or the node count changes.
+  const onUpdateDocRef = useRef(onUpdateDoc);
+  useEffect(() => {
+    onUpdateDocRef.current = onUpdateDoc;
+  });
   useEffect(() => {
     const timer = setInterval(() => {
-      if ((activeBranch?.nodes || []).length > 0) {
-        onUpdateDoc((prev) => createBranchSnapshot(prev, '', true));
+      if (nodes.length > 0) {
+        onUpdateDocRef.current((prev) => createBranchSnapshot(prev, '', true));
       }
     }, 90000);
     return () => clearInterval(timer);
-  }, [activeBranch?.id, activeBranch?.nodes?.length]);
+  }, [activeBranch?.id, nodes.length]);
 
   const commitGraph = useCallback(
     (nextNodes, nextEdges, pushUndo = true) => {

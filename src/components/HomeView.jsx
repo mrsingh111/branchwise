@@ -16,8 +16,10 @@ import {
   Download,
   Upload,
   Play,
+  Palette,
 } from 'lucide-react';
 import { BRANCH_COLORS, TRENDING_TOPICS } from '../data/presets';
+import { THEMES } from '../data/themes';
 import { createWorkflowDemoPreset } from '../workflow/workflowEngine';
 
 function MiniLatticePreview({ branches, doc }) {
@@ -88,6 +90,7 @@ export default function HomeView({
   settings,
   theme,
   onToggleTheme,
+  onSetTheme,
   onCreateMap,
   onCreateDiagram,
   onOpenTemplates,
@@ -132,7 +135,7 @@ export default function HomeView({
   };
 
   return (
-    <div className="home-canvas" style={styles.page}>
+    <div className="home-canvas animate-fade-in" style={styles.page}>
       <header style={{ ...styles.header, padding: isMobile ? '12px 16px' : '14px 28px' }}>
         <div style={styles.brand}>
           <svg width={isMobile ? 22 : 26} height={isMobile ? 22 : 26} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -147,6 +150,23 @@ export default function HomeView({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 10 }}>
+          {onSetTheme && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }} title="Choose a premium theme">
+              <Palette size={14} color="var(--muted)" />
+              <select
+                value={theme}
+                onChange={(e) => onSetTheme(e.target.value)}
+                aria-label="Choose theme"
+                style={styles.themeSelect}
+              >
+                {THEMES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             onClick={() => setSupportOpen(true)}
@@ -211,7 +231,7 @@ export default function HomeView({
 
       <main style={styles.main}>
         {/* Editorial Command Studio */}
-        <section style={styles.heroSection}>
+        <section className="animate-fade-up" style={styles.heroSection}>
           <div className="mono" style={styles.kicker}>
             KNOWLEDGE DRAFTING WORKSPACE
           </div>
@@ -628,6 +648,26 @@ const styles = {
     height: 30,
     padding: '0 10px',
     cursor: 'pointer',
+  },
+  themeSelect: {
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    color: 'var(--text)',
+    borderRadius: 6,
+    height: 30,
+    padding: '0 6px',
+    fontSize: 12.5,
+    fontWeight: 500,
+    cursor: 'pointer',
+    outline: 'none',
+  },
+  kbd: {
+    fontSize: 11,
+    fontFamily: 'JetBrains Mono, monospace',
+    color: 'var(--muted)',
+    border: '1px solid var(--border)',
+    borderRadius: 5,
+    padding: '2px 5px',
   },
   main: {
     width: '100%',

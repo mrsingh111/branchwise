@@ -20,7 +20,7 @@ export default function BranchHistoryDrawer({
   const [compareA, setCompareA] = useState('');
   const [compareB, setCompareB] = useState('');
 
-  const versions = activeBranch?.versions || [];
+  const versions = useMemo(() => activeBranch?.versions || [], [activeBranch]);
 
   const diffResult = useMemo(() => {
     if (!compareA || !compareB || compareA === compareB) return null;

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, Loader2, X } from 'lucide-react';
 import { SAMPLE_MIND_MAP } from './data/presets';
+import { normalizeTheme } from './data/themes';
 import { generateMindMap, loadSettings, saveSettings } from './services/aiProvider';
 import HomeView from './components/HomeView';
 import MindMapView from './components/MindMapView';
@@ -36,7 +37,7 @@ function loadMaps() {
 export default function App() {
   const [maps, setMaps] = useState(loadMaps);
   const [settings, setSettings] = useState(loadSettings);
-  const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || 'dark');
+  const [theme, setTheme] = useState(() => normalizeTheme(localStorage.getItem(THEME_KEY)));
   const [view, setView] = useState('home'); // 'home' | 'map' | 'chat'
   const [activeMapId, setActiveMapId] = useState(null);
   const [chatSeed, setChatSeed] = useState('');
@@ -213,6 +214,7 @@ export default function App() {
           settings={settings}
           theme={theme}
           onToggleTheme={toggleTheme}
+          onSetTheme={setTheme}
           onCreateMap={handleCreateMap}
           onCreateDiagram={handleCreateDiagram}
           onOpenTemplates={() => setTemplatesOpen(true)}
