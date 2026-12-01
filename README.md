@@ -20,14 +20,11 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 - **Local Branching & Version History:** Create independent local branches (`main`, `feature-v2`, etc.), switch/rename branches, save named snapshots + periodic auto-snapshots, restore prior snapshots (with safety autosave), and compare two snapshots side-by-side (added/removed/modified nodes and connectors).
 
 ### Integrated AI Mind-Mapping Module (BYOK)
-- **3-Level Interactive Knowledge Maps:** Radial, Tree, and Org layouts with automatic overlap resolution, inline editing, Recall blur mode, Mastery tracking, Cross-Node Synthesis, Map-Aware Q&A, Retention Quizzes, and Reasoning Chat.
+- **3-Level Interactive Knowledge Maps:** Radial, Tree, and Org layouts with automatic overlap resolution, inline editing, Recall blur mode, Mastery tracking, Cross-Node Synthesis, Map-Aware Q&A, Retention Quizzes (available for **Mind Maps** only, not Studio diagrams or templates), and Reasoning Chat.
 - **Bring Your Own Key (11 Providers + Demo Mode):** Supports OpenRouter, Groq, OpenAI, OpenCode Zen, DeepSeek, Together AI, Mistral, xAI Grok, Google Gemini, Ollama, and LM Studio, plus offline Demo mode.
 
-### Premium Experience
-- **5 Themes:** Midnight, Light Pro, Ocean, Forest, and Sunset — pick one from Home, it is saved locally.
-- **Command Palette (`Ctrl/Cmd + K`):** Search and run any action — new diagram, templates, settings, themes, export, or a recent diagram.
-- **Presentation Mode:** Present any diagram step by step, one node at a time, with its connections, progress bar, and keyboard navigation (`←` / `→`, `Esc` to exit).
-- **CI:** GitHub Actions runs `npm run lint`, `npm test`, and `npm run build` on every push and pull request to `main`.
+### Themes
+- **5 Themes:** Midnight, Light Pro, Ocean, Forest, and Sunset — pick one from Home, and it is saved locally.
 
 ---
 
