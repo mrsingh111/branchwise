@@ -384,6 +384,18 @@ export default function HomeView({
             <div style={styles.sidebarCredit}>
               Made by <strong style={{ color: 'var(--text)' }}>Sewak Singh</strong>
             </div>
+            <a
+              href="https://buymeacoffee.com/sewak_singh"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-btn"
+              style={styles.sidebarBmcLink}
+              title="Support Sewak Singh on Buy Me a Coffee"
+            >
+              <Heart size={12} color="#E06C52" />
+              <span>Buy Me a Coffee</span>
+              <ArrowUpRight size={11} color="var(--muted)" />
+            </a>
           </div>
         </aside>
       )}
@@ -1136,6 +1148,21 @@ const styles = {
     fontSize: 11.5,
     color: 'var(--muted)',
     textAlign: 'center',
+  },
+  sidebarBmcLink: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    width: '100%',
+    padding: '6px 8px',
+    borderRadius: 6,
+    background: 'var(--surface-2)',
+    border: '1px solid var(--border)',
+    color: 'var(--text-soft)',
+    fontSize: 11.5,
+    fontWeight: 500,
+    textDecoration: 'none',
   },
   workspace: {
     flex: 1,
