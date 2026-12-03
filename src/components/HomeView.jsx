@@ -12,47 +12,81 @@ import {
   X,
   FileText,
   LayoutTemplate,
-  PlusSquare,
+  Plus,
   Download,
   Upload,
   Play,
   Palette,
+  Search,
+  Sparkles,
+  FolderOpen,
+  GitBranch,
+  Network,
+  Clock,
 } from 'lucide-react';
 import { BRANCH_COLORS, TRENDING_TOPICS } from '../data/presets';
 import { THEMES } from '../data/themes';
 import { createWorkflowDemoPreset } from '../workflow/workflowEngine';
 
-function MiniLatticePreview({ branches, doc }) {
+function MiniLatticePreview({ branches, doc, width = 220, height = 112 }) {
   if (doc?.docType === 'diagram') {
     const active = doc.branches?.find((b) => b.id === doc.activeBranchId) || doc.branches?.[0];
     const nodes = active?.nodes || [];
     const edges = active?.edges || [];
-    const minX = nodes.length ? Math.min(...nodes.map((n) => n.x)) - 20 : 0;
-    const minY = nodes.length ? Math.min(...nodes.map((n) => n.y)) - 20 : 0;
-    const maxX = nodes.length ? Math.max(...nodes.map((n) => n.x + (n.w || 120))) + 20 : 200;
-    const maxY = nodes.length ? Math.max(...nodes.map((n) => n.y + (n.h || 60))) + 20 : 140;
+    const minX = nodes.length ? Math.min(...nodes.map((n) => n.x)) - 24 : 0;
+    const minY = nodes.length ? Math.min(...nodes.map((n) => n.y)) - 24 : 0;
+    const maxX = nodes.length ? Math.max(...nodes.map((n) => n.x + (n.w || 120))) + 24 : 240;
+    const maxY = nodes.length ? Math.max(...nodes.map((n) => n.y + (n.h || 60))) + 24 : 140;
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
     return (
-      <svg width="128" height="100" viewBox={`${minX} ${minY} ${Math.max(120, maxX - minX)} ${Math.max(80, maxY - minY)}`} style={{ flexShrink: 0 }}>
+      <svg
+        width="100%"
+        height={height}
+        viewBox={`${minX} ${minY} ${Math.max(140, maxX - minX)} ${Math.max(90, maxY - minY)}`}
+        preserveAspectRatio="xMidYMid meet"
+        style={{ display: 'block' }}
+      >
         {edges.map((e, i) => {
           const s = nodeMap.get(e.source);
           const t = nodeMap.get(e.target);
           if (!s || !t) return null;
-          return <line key={e.id || i} x1={s.x + s.w / 2} y1={s.y + s.h / 2} x2={t.x + t.w / 2} y2={t.y + t.h / 2} stroke="var(--muted)" strokeWidth="4" strokeOpacity="0.6" />;
+          return (
+            <line
+              key={e.id || i}
+              x1={s.x + (s.w || 120) / 2}
+              y1={s.y + (s.h || 60) / 2}
+              x2={t.x + (t.w || 120) / 2}
+              y2={t.y + (t.h || 60) / 2}
+              stroke="var(--muted)"
+              strokeWidth="4"
+              strokeOpacity="0.55"
+            />
+          );
         })}
         {nodes.map((n, i) => (
-          <rect key={n.id || i} x={n.x} y={n.y} width={n.w || 120} height={n.h || 60} rx="8" fill="var(--surface)" stroke="#6E8AE6" strokeWidth="5" />
+          <rect
+            key={n.id || i}
+            x={n.x}
+            y={n.y}
+            width={n.w || 120}
+            height={n.h || 60}
+            rx="10"
+            fill="var(--surface)"
+            stroke={n.stroke || '#6E8AE6'}
+            strokeWidth="5"
+          />
         ))}
       </svg>
     );
   }
-  const cx = 64;
-  const cy = 50;
-  const r = 34;
+
+  const cx = width / 2;
+  const cy = height / 2;
+  const r = Math.min(width, height) * 0.34;
   const count = Math.max(1, branches.length);
 
   return (
-    <svg width="128" height="100" viewBox="0 0 128 100" style={{ flexShrink: 0 }}>
+    <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: 'block' }}>
       {branches.map((b, i) => {
         const angle = -Math.PI / 2 + (i * 2 * Math.PI) / count;
         const x = cx + Math.cos(angle) * r;
@@ -60,27 +94,12 @@ function MiniLatticePreview({ branches, doc }) {
         const color = BRANCH_COLORS[(b.colorIdx ?? i) % BRANCH_COLORS.length].accent;
         return (
           <g key={b.id || i}>
-            <line
-              x1={cx}
-              y1={cy}
-              x2={x}
-              y2={y}
-              stroke={color}
-              strokeWidth="1.5"
-              strokeOpacity="0.65"
-            />
+            <line x1={cx} y1={cy} x2={x} y2={y} stroke={color} strokeWidth="1.6" strokeOpacity="0.65" />
             <circle cx={x} cy={y} r="5.5" fill={color} />
           </g>
         );
       })}
-      <circle
-        cx={cx}
-        cy={cy}
-        r="9"
-        fill="var(--surface)"
-        stroke="var(--border-strong)"
-        strokeWidth="1.8"
-      />
+      <circle cx={cx} cy={cy} r="9" fill="var(--surface)" stroke="var(--border-strong)" strokeWidth="1.8" />
     </svg>
   );
 }
@@ -103,16 +122,27 @@ export default function HomeView({
   onOpenSettings,
 }) {
   const [input, setInput] = useState('');
-  const [buildTarget, setBuildTarget] = useState('mindmap'); // 'mindmap' | 'studio'
+  const [buildTarget, setBuildTarget] = useState('studio'); // 'mindmap' | 'studio' | 'napkin'
   const [sourceOpen, setSourceOpen] = useState(false);
   const [sourceText, setSourceText] = useState('');
   const [supportOpen, setSupportOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [navFilter, setNavFilter] = useState('all'); // 'all' | 'diagram' | 'mindmap'
+  const [fileSearch, setFileSearch] = useState('');
+  const [sortBy, setSortBy] = useState('recent'); // 'recent' | 'alpha'
+  const [showAllFiles, setShowAllFiles] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [cmdIndex, setCmdIndex] = useState(0);
+
   const themeMenuRef = useRef(null);
-  const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 640 : false));
+  const backupInputRef = useRef(null);
+  const cmdInputRef = useRef(null);
+
+  const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 820 : false));
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 640);
+    const onResize = () => setIsMobile(window.innerWidth < 820);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -135,6 +165,26 @@ export default function HomeView({
     };
   }, [themeMenuOpen]);
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((o) => !o);
+        setCmdQuery('');
+      } else if (e.key === 'Escape' && cmdOpen) {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cmdOpen]);
+
+  useEffect(() => {
+    if (cmdOpen) {
+      setTimeout(() => cmdInputRef.current?.focus(), 20);
+    }
+  }, [cmdOpen]);
+
   const currentTheme = THEMES.find((t) => t.id === theme) || THEMES[0];
 
   const isLive = Boolean(
@@ -143,8 +193,73 @@ export default function HomeView({
       settings.baseUrl?.includes('127.0.0.1')
   );
 
-  const featuredMap = maps[0];
-  const olderMaps = maps.slice(1);
+  const studioCount = maps.filter((m) => m.docType === 'diagram').length;
+  const mindMapCount = maps.filter((m) => m.docType !== 'diagram').length;
+
+  const filteredFiles = maps
+    .filter((m) => {
+      const isDiagram = m.docType === 'diagram';
+      if (navFilter === 'diagram' && !isDiagram) return false;
+      if (navFilter === 'mindmap' && isDiagram) return false;
+      if (fileSearch.trim()) {
+        return (m.title || '').toLowerCase().includes(fileSearch.trim().toLowerCase());
+      }
+      return true;
+    })
+    .sort((a, b) => (sortBy === 'alpha' ? (a.title || '').localeCompare(b.title || '') : 0));
+
+  const visibleFiles = showAllFiles || fileSearch.trim() ? filteredFiles : filteredFiles.slice(0, 8);
+
+  const cmdActions = [
+    {
+      id: 'act-new-studio',
+      group: 'ACTIONS',
+      label: 'New Blank Diagram Studio',
+      hint: 'Create editable canvas',
+      action: () => onCreateDiagram && onCreateDiagram('Untitled Diagram'),
+    },
+    {
+      id: 'act-templates',
+      group: 'ACTIONS',
+      label: 'Browse Templates (12 Categories)',
+      hint: 'Flowcharts, Architecture, UML',
+      action: () => onOpenTemplates && onOpenTemplates(),
+    },
+    {
+      id: 'act-workflow',
+      group: 'ACTIONS',
+      label: 'Launch Interactive Workflow Demo',
+      hint: 'Visual node runner',
+      action: () => {
+        if (!onCreateDiagram) return;
+        const demo = createWorkflowDemoPreset();
+        onCreateDiagram(demo.title, { nodes: demo.nodes, edges: demo.edges });
+      },
+    },
+    ...(onSetTheme
+      ? THEMES.map((t) => ({
+          id: `theme-${t.id}`,
+          group: 'THEMES',
+          label: `Theme: ${t.label}`,
+          hint: t.description,
+          action: () => onSetTheme(t.id),
+        }))
+      : []),
+  ].filter((a) => !cmdQuery.trim() || a.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()));
+
+  const cmdDocs = maps
+    .filter((m) => !cmdQuery.trim() || (m.title || '').toLowerCase().includes(cmdQuery.trim().toLowerCase()))
+    .slice(0, 8)
+    .map((m) => ({
+      id: `doc-${m.id}`,
+      group: 'DOCUMENTS',
+      label: m.title,
+      hint: m.docType === 'diagram' ? 'STUDIO' : 'MIND MAP',
+      isDiagram: m.docType === 'diagram',
+      action: () => onOpenMap(m),
+    }));
+
+  const cmdItems = [...cmdActions, ...cmdDocs];
 
   const handleBuildMap = (e) => {
     e.preventDefault();
@@ -162,281 +277,71 @@ export default function HomeView({
   };
 
   return (
-    <div className="home-canvas animate-fade-in" style={styles.page}>
-      <header style={{ ...styles.header, padding: isMobile ? '12px 16px' : '14px 28px' }}>
-        <div style={styles.brand}>
-          <svg width={isMobile ? 22 : 26} height={isMobile ? 22 : 26} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M6.5 19V7.5C6.5 6.2 7.5 5.5 9 5.5" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
-            <path d="M6.5 13C6.5 10.8 10 10.8 14 10.8" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
-            <path d="M6.5 17C9.5 17 12.5 17 15.5 17" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
-            <circle cx="11" cy="5.5" r="2.3" fill="#D49B38" />
-            <circle cx="16" cy="10.8" r="2.3" fill="#4D88E5" />
-            <circle cx="17.5" cy="17" r="2.3" fill="#52A87A" />
-          </svg>
-          <span style={{ ...styles.wordmark, fontSize: isMobile ? 15 : 18 }}>Branchwise</span>
-          <span
-            className="mono"
-            style={{
-              fontSize: 10.5,
-              fontWeight: 600,
-              color: 'var(--text-soft)',
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              borderRadius: 999,
-              padding: '2px 8px',
-              letterSpacing: 0.3,
-              whiteSpace: 'nowrap',
-            }}
-            title="Update 1.0: Mind Map / Studio Map selector, 5 themes, and expanded Mind Map export"
-          >
-            Update 1.0
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 10 }}>
-          {onSetTheme && (
-            <div ref={themeMenuRef} style={styles.themePickerWrap}>
-              <button
-                type="button"
-                onClick={() => setThemeMenuOpen((o) => !o)}
-                className="ml-btn"
-                style={{
-                  ...styles.themeTrigger,
-                  height: isMobile ? 30 : 36,
-                  padding: isMobile ? '0 8px' : '0 12px',
-                  borderColor: themeMenuOpen ? 'var(--border-strong)' : 'var(--border)',
-                }}
-                aria-label="Choose theme"
-                aria-expanded={themeMenuOpen}
-                title="Choose workspace theme"
-              >
-                <span style={{ ...styles.themeSwatchDot, background: currentTheme.swatch }} />
-                <Palette size={13} color="var(--muted)" />
-                {!isMobile && <span style={{ fontSize: 13, fontWeight: 500 }}>{currentTheme.label}</span>}
-                <ChevronDown
-                  size={13}
-                  color="var(--muted)"
-                  style={{
-                    transform: themeMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                    transition: 'transform 0.15s ease',
-                  }}
-                />
-              </button>
-              {themeMenuOpen && (
-                <div style={styles.themeDropdown} role="listbox" aria-label="Theme options">
-                  <div className="mono" style={styles.themeDropdownHeader}>
-                    WORKSPACE THEME
-                  </div>
-                  {THEMES.map((t) => {
-                    const active = t.id === theme;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => {
-                          onSetTheme(t.id);
-                          setThemeMenuOpen(false);
-                        }}
-                        className="ml-row"
-                        style={{
-                          ...styles.themeOption,
-                          ...(active ? styles.themeOptionActive : {}),
-                        }}
-                      >
-                        <span style={{ ...styles.themeSwatchDotLg, background: t.swatch }} />
-                        <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
-                          <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
-                            {t.label}
-                          </span>
-                          <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>
-                            {t.description}
-                          </span>
-                        </span>
-                        {active && <Check size={14} color="var(--accent)" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setSupportOpen(true)}
-            className="ml-btn"
-            style={{
-              ...styles.topSupportBtn,
-              height: isMobile ? 32 : 36,
-              padding: isMobile ? '0 10px' : '0 14px',
-              fontSize: isMobile ? 12 : 13.5,
-            }}
-            title="Support Sewak Singh"
-          >
-            <Heart size={isMobile ? 13 : 15} color="#E06C52" />
-            <span>Support</span>
-          </button>
-          <button
-            onClick={onOpenSettings}
-            className="ml-btn"
-            style={{
-              ...styles.apiStatusBtn,
-              height: isMobile ? 30 : 36,
-              padding: isMobile ? '0 10px' : '0 14px',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <span
-              style={{
-                width: isMobile ? 6 : 8,
-                height: isMobile ? 6 : 8,
-                borderRadius: 999,
-                background: isLive ? '#52A87A' : settings.useDemoIfNoKey ? '#D49B38' : '#E06C52',
-              }}
-            />
-            <span className="mono" style={{ fontSize: isMobile ? 11.5 : 13, fontWeight: 500 }}>
-              {isLive
-                ? settings.model || 'Live AI'
-                : settings.useDemoIfNoKey
-                ? isMobile
-                  ? 'demo'
-                  : 'Demo Mode · Set API'
-                : isMobile
-                ? 'key required'
-                : 'API Key Required'}
-            </span>
-            <Settings size={isMobile ? 13 : 15} color="var(--muted)" />
-          </button>
-        </div>
-      </header>
-
-      <main style={styles.main}>
-        {/* Editorial Command Studio */}
-        <section className="animate-fade-up" style={styles.heroSection}>
-          <div className="mono" style={styles.kicker}>
-            KNOWLEDGE DRAFTING WORKSPACE
-          </div>
-          <h1 style={styles.heading}>
-            Map any idea into a{' '}
-            <span className="serif" style={styles.headingItalic}>
-              living lattice.
-            </span>
-          </h1>
-          <p style={styles.subheading}>
-            Deconstruct complex topics into 3-level visual trees, expand branches on canvas, and check retention.
-          </p>
-
-          <form onSubmit={handleBuildMap} className="ml-input-box" style={styles.promptBox}>
-            <div style={styles.targetModeRow} role="group" aria-label="Workspace mode">
-              <button
-                type="button"
-                onClick={() => setBuildTarget('mindmap')}
-                style={{
-                  ...styles.targetModeBtn,
-                  ...(buildTarget === 'mindmap' ? styles.targetModeBtnActive : {}),
-                }}
-              >
-                Mind Map
-              </button>
-              <button
-                type="button"
-                onClick={() => setBuildTarget('studio')}
-                style={{
-                  ...styles.targetModeBtn,
-                  ...(buildTarget === 'studio' ? styles.targetModeBtnActive : {}),
-                }}
-              >
-                Studio Map
-              </button>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 6 }}>
-                {buildTarget === 'studio'
-                  ? 'Editable nodes & connectors in Studio'
-                  : '3-level knowledge tree with Quiz'}
-              </span>
-            </div>
-            <div style={styles.promptRow}>
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={
-                  sourceOpen
-                    ? 'Optional title for your pasted notes/article...'
-                    : buildTarget === 'studio'
-                    ? 'Describe a flowchart, architecture, or workflow...'
-                    : 'Enter a topic, concept, or question...'
-                }
-                style={styles.promptInput}
-              />
-              <div style={styles.promptActions}>
-                <button
-                  type="button"
-                  onClick={() => setSourceOpen((s) => !s)}
-                  className="ml-btn"
-                  style={{
-                    ...styles.chatBtn,
-                    borderColor: sourceOpen ? 'var(--accent)' : 'var(--border)',
-                    color: sourceOpen ? 'var(--text)' : 'var(--text-soft)',
-                  }}
-                  title="Paste article, lecture notes, or code to map"
-                >
-                  <FileText size={14} />
-                  <span>Paste Source</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenChat(input.trim())}
-                  className="ml-btn"
-                  style={styles.chatBtn}
-                >
-                  <MessageSquare size={14} />
-                  <span>Chat</span>
-                </button>
-                <button type="submit" className="ml-btn" style={styles.buildBtn}>
-                  <span>
-                    {buildTarget === 'studio'
-                      ? sourceOpen && sourceText.trim()
-                        ? 'Extract Studio'
-                        : 'Build Studio'
-                      : sourceOpen && sourceText.trim()
-                      ? 'Extract Map'
-                      : 'Build Map'}
-                  </span>
-                  <ArrowRight size={14} />
-                </button>
-              </div>
+    <div className="home-canvas animate-fade-in" style={styles.shell}>
+      {/* LEFT WORKSPACE SIDEBAR RAIL (Desktop) */}
+      {!isMobile && (
+        <aside style={styles.sidebar}>
+          <div style={styles.sidebarTop}>
+            <div style={styles.brand}>
+              <svg width={24} height={24} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M6.5 19V7.5C6.5 6.2 7.5 5.5 9 5.5" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M6.5 13C6.5 10.8 10 10.8 14 10.8" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M6.5 17C9.5 17 12.5 17 15.5 17" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
+                <circle cx="11" cy="5.5" r="2.3" fill="#D49B38" />
+                <circle cx="16" cy="10.8" r="2.3" fill="#4D88E5" />
+                <circle cx="17.5" cy="17" r="2.3" fill="#52A87A" />
+              </svg>
+              <span style={styles.wordmark}>Branchwise</span>
             </div>
 
-            {sourceOpen && (
-              <textarea
-                rows={4}
-                value={sourceText}
-                onChange={(e) => setSourceText(e.target.value)}
-                placeholder="Paste raw lecture notes, an article, documentation, or code here — Branchwise will extract its core mental model..."
-                style={styles.sourceTextarea}
-              />
-            )}
-          </form>
-
-          {/* Branchwise 2.0 Quick Studio Actions */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14, justifyContent: 'center' }}>
             <button
               type="button"
               onClick={() => onCreateDiagram && onCreateDiagram('Untitled Diagram')}
               className="ml-btn"
-              style={styles.chatBtn}
+              style={styles.newPrimaryBtn}
             >
-              <PlusSquare size={14} color="#6E8AE6" />
-              <span>New Diagram Studio</span>
+              <Plus size={15} />
+              <span>New Diagram</span>
             </button>
+          </div>
+
+          <nav style={styles.navSection} aria-label="Workspace navigation">
+            <div className="mono" style={styles.navLabel}>WORKSPACE</div>
+            {[
+              { id: 'all', label: 'All Files', count: maps.length, icon: FolderOpen },
+              { id: 'diagram', label: 'Studio Diagrams', count: studioCount, icon: GitBranch },
+              { id: 'mindmap', label: 'Mind Maps', count: mindMapCount, icon: Network },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = navFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setNavFilter(item.id)}
+                  className="ml-row"
+                  style={{
+                    ...styles.navItem,
+                    ...(active ? styles.navItemActive : {}),
+                  }}
+                >
+                  <Icon size={14} color={active ? 'var(--accent)' : 'var(--muted)'} />
+                  <span style={{ flex: 1, textAlign: 'left' }}>{item.label}</span>
+                  <span className="mono" style={styles.navCount}>{item.count}</span>
+                </button>
+              );
+            })}
+
+            <div className="mono" style={{ ...styles.navLabel, marginTop: 14 }}>DISCOVER</div>
             <button
               type="button"
               onClick={() => onOpenTemplates && onOpenTemplates()}
-              className="ml-btn"
-              style={styles.chatBtn}
+              className="ml-row"
+              style={styles.navItem}
             >
               <LayoutTemplate size={14} color="#52A87A" />
-              <span>Templates (12 Categories)</span>
+              <span style={{ flex: 1, textAlign: 'left' }}>Templates</span>
+              <span className="mono" style={styles.navCount}>12</span>
             </button>
             <button
               type="button"
@@ -445,234 +350,645 @@ export default function HomeView({
                 const demo = createWorkflowDemoPreset();
                 onCreateDiagram(demo.title, { nodes: demo.nodes, edges: demo.edges });
               }}
-              className="ml-btn"
-              style={styles.chatBtn}
-              title="Open offline interactive workflow runner"
+              className="ml-row"
+              style={styles.navItem}
             >
               <Play size={14} color="#D49B38" />
-              <span>Workflow Demo</span>
+              <span style={{ flex: 1, textAlign: 'left' }}>Workflow Demo</span>
             </button>
+          </nav>
+
+          <div style={styles.sidebarFooter}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={() => onExportBackup && onExportBackup()}
+                className="ml-btn"
+                style={styles.sidebarUtilBtn}
+                title="Download JSON backup"
+              >
+                <Download size={12} />
+                <span>Backup</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => backupInputRef.current?.click()}
+                className="ml-btn"
+                style={styles.sidebarUtilBtn}
+                title="Restore from JSON backup"
+              >
+                <Upload size={12} />
+                <span>Restore</span>
+              </button>
+            </div>
+            <div style={styles.sidebarCredit}>
+              Made by <strong style={{ color: 'var(--text)' }}>Sewak Singh</strong>
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* RIGHT MAIN WORKSPACE */}
+      <div style={styles.workspace}>
+        {/* TOP HEADER BAR */}
+        <header style={styles.header}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+            {isMobile && (
+              <div style={styles.brand}>
+                <svg width={22} height={22} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M6.5 19V7.5C6.5 6.2 7.5 5.5 9 5.5" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
+                  <path d="M6.5 13C6.5 10.8 10 10.8 14 10.8" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
+                  <path d="M6.5 17C9.5 17 12.5 17 15.5 17" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="11" cy="5.5" r="2.3" fill="#D49B38" />
+                  <circle cx="16" cy="10.8" r="2.3" fill="#4D88E5" />
+                  <circle cx="17.5" cy="17" r="2.3" fill="#52A87A" />
+                </svg>
+                <span style={{ ...styles.wordmark, fontSize: 15 }}>Branchwise</span>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => onExportBackup && onExportBackup()}
+              onClick={() => {
+                setCmdOpen(true);
+                setCmdQuery('');
+              }}
               className="ml-btn"
-              style={styles.chatBtn}
-              title="Download JSON backup of all local documents"
+              style={isMobile ? styles.cmdTriggerBtnMobile : styles.cmdTriggerBtn}
+              title="Quick Command Palette (Ctrl+K)"
+              aria-label="Search files, templates, or actions"
             >
-              <Download size={14} />
-              <span>Backup JSON</span>
+              <Search size={13} color="var(--muted)" />
+              {!isMobile && (
+                <>
+                  <span style={{ fontSize: 12.5, color: 'var(--muted)', flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    Search files, templates, or actions...
+                  </span>
+                  <span className="mono" style={styles.kbd}>Ctrl+K</span>
+                </>
+              )}
             </button>
-            <label className="ml-btn" style={{ ...styles.chatBtn, cursor: 'pointer' }} title="Restore documents from JSON backup">
-              <Upload size={14} />
-              <span>Restore JSON</span>
-              <input
-                type="file"
-                accept=".json"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f && onImportBackup) onImportBackup(f);
-                  e.target.value = '';
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {onSetTheme && (
+              <div ref={themeMenuRef} style={styles.themePickerWrap}>
+                <button
+                  type="button"
+                  onClick={() => setThemeMenuOpen((o) => !o)}
+                  className="ml-btn"
+                  style={{
+                    ...styles.themeTrigger,
+                    borderColor: themeMenuOpen ? 'var(--border-strong)' : 'var(--border)',
+                  }}
+                  aria-label="Choose theme"
+                  aria-expanded={themeMenuOpen}
+                  title="Choose workspace theme"
+                >
+                  <span style={{ ...styles.themeSwatchDot, background: currentTheme.swatch }} />
+                  <Palette size={13} color="var(--muted)" />
+                  {!isMobile && <span style={{ fontSize: 12.5, fontWeight: 500 }}>{currentTheme.label}</span>}
+                  <ChevronDown
+                    size={13}
+                    color="var(--muted)"
+                    style={{
+                      transform: themeMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.15s ease',
+                    }}
+                  />
+                </button>
+                {themeMenuOpen && (
+                  <div style={styles.themeDropdown} role="listbox" aria-label="Theme options">
+                    <div className="mono" style={styles.themeDropdownHeader}>
+                      WORKSPACE THEME
+                    </div>
+                    {THEMES.map((t) => {
+                      const active = t.id === theme;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => {
+                            onSetTheme(t.id);
+                            setThemeMenuOpen(false);
+                          }}
+                          className="ml-row"
+                          style={{
+                            ...styles.themeOption,
+                            ...(active ? styles.themeOptionActive : {}),
+                          }}
+                        >
+                          <span style={{ ...styles.themeSwatchDotLg, background: t.swatch }} />
+                          <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                            <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                              {t.label}
+                            </span>
+                            <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>
+                              {t.description}
+                            </span>
+                          </span>
+                          {active && <Check size={14} color="var(--accent)" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              className="ml-btn"
+              style={styles.topSupportBtn}
+              title="Support Sewak Singh"
+            >
+              <Heart size={13} color="#E06C52" />
+              {!isMobile && <span>Support</span>}
+            </button>
+
+            <button
+              onClick={onOpenSettings}
+              className="ml-btn"
+              style={styles.apiStatusBtn}
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 999,
+                  background: isLive ? '#52A87A' : settings.useDemoIfNoKey ? '#D49B38' : '#E06C52',
                 }}
               />
-            </label>
+              <span className="mono" style={{ fontSize: 12, fontWeight: 500 }}>
+                {isLive
+                  ? settings.model || 'Live AI'
+                  : settings.useDemoIfNoKey
+                  ? isMobile ? 'Demo' : 'Demo Mode'
+                  : 'API Key'}
+              </span>
+              <Settings size={13} color="var(--muted)" />
+            </button>
           </div>
-        </section>
+        </header>
 
-        {/* Featured Active Lattice Card */}
-        {featuredMap && (
-          <section>
-            <div style={styles.sectionHeader}>
-              <span className="mono" style={styles.sectionLabel}>
-                ACTIVE LATTICE
-              </span>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                {featuredMap.createdAt}
-              </span>
+        {/* MAIN SCROLL AREA */}
+        <main style={styles.main}>
+          {/* COMPACT AI COMMAND BAR */}
+          <section style={styles.heroCard}>
+            <div style={styles.heroHeaderRow}>
+              <div>
+                <h1 style={styles.heading}>
+                  Think visually.{' '}
+                  <span className="serif" style={styles.headingItalic}>
+                    Build faster.
+                  </span>
+                </h1>
+              </div>
+
+              <div style={styles.modeSwitch} role="group" aria-label="Workspace mode">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuildTarget('studio');
+                    setSourceOpen(false);
+                  }}
+                  style={{
+                    ...styles.modeSwitchBtn,
+                    ...(buildTarget === 'studio' ? styles.modeSwitchBtnActive : {}),
+                  }}
+                >
+                  Studio Diagram
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuildTarget('mindmap');
+                    setSourceOpen(false);
+                  }}
+                  style={{
+                    ...styles.modeSwitchBtn,
+                    ...(buildTarget === 'mindmap' ? styles.modeSwitchBtnActive : {}),
+                  }}
+                >
+                  Mind Map
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuildTarget('napkin');
+                    setSourceOpen(true);
+                  }}
+                  style={{
+                    ...styles.modeSwitchBtn,
+                    ...(buildTarget === 'napkin' ? styles.modeSwitchBtnActive : {}),
+                  }}
+                >
+                  Text → Visual
+                </button>
+              </div>
             </div>
 
-            <div onClick={() => onOpenMap(featuredMap)} className="ml-node" style={styles.featuredCard}>
-              <div style={styles.featuredLeft}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <h2 style={styles.featuredTitle}>{featuredMap.title}</h2>
-                </div>
-
-                <div style={styles.branchPillsRow}>
-                  {featuredMap.docType === 'diagram' ? (
-                    featuredMap.branches.slice(0, 6).map((b, i) => (
-                      <span key={b.id || i} style={styles.branchChip}>
-                        <span style={{ width: 6, height: 6, borderRadius: 999, background: '#6E8AE6' }} />
-                        <span>branch: {b.name} ({(b.nodes || []).length} nodes)</span>
-                      </span>
-                    ))
-                  ) : (
-                    featuredMap.branches.slice(0, 6).map((b, i) => {
-                      const color = BRANCH_COLORS[(b.colorIdx ?? i) % BRANCH_COLORS.length].accent;
-                      return (
-                        <span key={b.id || i} style={styles.branchChip}>
-                          <span style={{ width: 6, height: 6, borderRadius: 999, background: color }} />
-                          <span>{b.label}</span>
-                        </span>
-                      );
-                    })
-                  )}
-                </div>
-
-                <div style={styles.featuredFooter}>
+            <form onSubmit={handleBuildMap} className="ml-input-box" style={styles.promptBox}>
+              <div style={styles.promptRow}>
+                <Sparkles size={16} color="var(--accent)" style={{ marginLeft: 8, flexShrink: 0 }} />
+                <input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={
+                    sourceOpen
+                      ? 'Optional title for your pasted notes or code...'
+                      : buildTarget === 'studio'
+                      ? 'Describe a flowchart, architecture, or workflow to generate...'
+                      : 'Enter any topic or question to map into a 3-level tree...'
+                  }
+                  style={styles.promptInput}
+                />
+                <div style={styles.promptActions}>
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenMap(featuredMap);
-                    }}
+                    onClick={() => setSourceOpen((s) => !s)}
                     className="ml-btn"
-                    style={styles.openCanvasBtn}
+                    style={{
+                      ...styles.ghostBtn,
+                      borderColor: sourceOpen ? 'var(--accent)' : 'var(--border)',
+                      color: sourceOpen ? 'var(--text)' : 'var(--text-soft)',
+                    }}
+                    title="Paste article, notes, or code"
                   >
-                    <span>{featuredMap.docType === 'diagram' ? 'Open Studio' : 'Open Canvas'}</span>
-                    <ArrowUpRight size={14} />
+                    <FileText size={13} />
+                    {!isMobile && <span>Paste Source</span>}
                   </button>
-                  {featuredMap.docType !== 'diagram' && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenQuiz(featuredMap);
-                      }}
-                      className="ml-btn"
-                      style={styles.quizOutlineBtn}
-                    >
-                      <HelpCircle size={13} />
-                      <span>Retention Quiz</span>
-                    </button>
-                  )}
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 'auto' }}>
-                    {featuredMap.docType === 'diagram'
-                      ? `${featuredMap.branches.length} branch${featuredMap.branches.length > 1 ? 'es' : ''}`
-                      : `${(featuredMap.exploredBranchIds || []).length}/${featuredMap.branches.length} explored`}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenChat(input.trim())}
+                    className="ml-btn"
+                    style={styles.ghostBtn}
+                  >
+                    <MessageSquare size={13} />
+                    {!isMobile && <span>Chat</span>}
+                  </button>
+                  <button type="submit" className="ml-btn" style={styles.buildBtn}>
+                    <span>
+                      {buildTarget === 'studio'
+                        ? 'Generate Studio'
+                        : buildTarget === 'napkin'
+                        ? 'Visualize Text'
+                        : 'Generate Map'}
+                    </span>
+                    <ArrowRight size={14} />
+                  </button>
                 </div>
               </div>
 
-              <div style={styles.previewBox}>
-                <MiniLatticePreview branches={featuredMap.branches} doc={featuredMap} />
-              </div>
+              {sourceOpen && (
+                <textarea
+                  rows={3}
+                  value={sourceText}
+                  onChange={(e) => setSourceText(e.target.value)}
+                  placeholder="Paste raw lecture notes, documentation, or code here..."
+                  style={styles.sourceTextarea}
+                />
+              )}
+            </form>
+
+            {/* 1-CLICK STARTER ACTIONS */}
+            <div style={styles.starterStrip}>
+              <button
+                type="button"
+                onClick={() => onCreateDiagram && onCreateDiagram('Untitled Diagram')}
+                className="ml-row"
+                style={styles.starterPill}
+              >
+                <Plus size={13} color="#6E8AE6" />
+                <span>Blank Canvas</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenTemplates && onOpenTemplates()}
+                className="ml-row"
+                style={styles.starterPill}
+              >
+                <LayoutTemplate size={13} color="#52A87A" />
+                <span>Templates</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!onCreateDiagram) return;
+                  const demo = createWorkflowDemoPreset();
+                  onCreateDiagram(demo.title, { nodes: demo.nodes, edges: demo.edges });
+                }}
+                className="ml-row"
+                style={styles.starterPill}
+              >
+                <Play size={13} color="#D49B38" />
+                <span>Workflow Demo</span>
+              </button>
+              {!isMobile && <div style={{ width: 1, height: 16, background: 'var(--border)', margin: '0 2px' }} />}
+              {TRENDING_TOPICS.slice(0, 3).map((t, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() =>
+                    buildTarget === 'studio' && onCreateStudioFromTopic
+                      ? onCreateStudioFromTopic(t.title)
+                      : onCreateMap(t.title)
+                  }
+                  className="ml-row"
+                  style={styles.topicChipBtn}
+                  title={`Generate: ${t.title}`}
+                >
+                  <span>{t.title}</span>
+                  <ArrowUpRight size={11} color="var(--muted)" />
+                </button>
+              ))}
             </div>
           </section>
-        )}
 
-        {/* Two-Column Lower Section: Archive + Curated Starters */}
-        <div style={styles.columns}>
-          {olderMaps.length > 0 && (
-            <section>
-              <div style={styles.sectionHeader}>
+          {/* VISUAL WORKSPACE FILES GRID */}
+          <section>
+            <div style={styles.sectionHeader}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="mono" style={styles.sectionLabel}>
-                  SAVED ARCHIVE
+                  {navFilter === 'diagram'
+                    ? 'STUDIO DIAGRAMS'
+                    : navFilter === 'mindmap'
+                    ? 'MIND MAPS'
+                    : 'RECENT FILES'}
                 </span>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                  {olderMaps.length}
-                </span>
+                <span className="mono" style={styles.countPill}>{filteredFiles.length}</span>
               </div>
 
-              <div style={styles.tableBox}>
-                {olderMaps.map((m, idx) => {
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {isMobile && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {['all', 'diagram', 'mindmap'].map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setNavFilter(id)}
+                        style={{
+                          ...styles.mobileTab,
+                          ...(navFilter === id ? styles.mobileTabActive : {}),
+                        }}
+                      >
+                        {id === 'all' ? 'All' : id === 'diagram' ? 'Studio' : 'Maps'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  aria-label="Sort files"
+                  style={styles.sortSelect}
+                >
+                  <option value="recent">Recent</option>
+                  <option value="alpha">A–Z</option>
+                </select>
+                <input
+                  type="text"
+                  value={fileSearch}
+                  onChange={(e) => setFileSearch(e.target.value)}
+                  placeholder="Filter files..."
+                  aria-label="Filter workspace files"
+                  style={styles.archiveFilterInput}
+                />
+              </div>
+            </div>
+
+            {visibleFiles.length === 0 ? (
+              <div style={styles.emptyCard}>
+                <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>No matching files</div>
+                <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                  Create a new diagram or adjust your filter.
+                </div>
+              </div>
+            ) : (
+              <div style={styles.cardsGrid}>
+                {visibleFiles.map((m, idx) => {
+                  const isDiagram = m.docType === 'diagram';
+                  const activeBr = m.branches?.find((b) => b.id === m.activeBranchId) || m.branches?.[0];
+                  const nodeCount = isDiagram ? (activeBr?.nodes || []).length : m.branches.length;
                   const explored = (m.exploredBranchIds || []).length;
+                  const isLatest = idx === 0 && !fileSearch.trim() && navFilter === 'all';
+
                   return (
                     <div
                       key={m.id}
                       onClick={() => onOpenMap(m)}
-                      className="ml-row"
+                      className="ml-node"
                       style={{
-                        ...styles.rowItem,
-                        borderTop: idx === 0 ? 'none' : '1px solid var(--border)',
+                        ...styles.docCard,
+                        ...(isLatest ? styles.docCardFeatured : {}),
                       }}
                     >
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={styles.rowTitle}>{m.title}</div>
-                        <div className="mono" style={styles.rowMeta}>
-                          {m.createdAt} · {m.docType === 'diagram' ? `Studio · ${m.branches.length} br` : `${explored}/${m.branches.length}`}
+                      <div style={styles.docThumb}>
+                        <MiniLatticePreview branches={m.branches} doc={m} />
+                      </div>
+
+                      <div style={styles.docCardBody}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <div style={styles.docTitle} title={m.title}>{m.title}</div>
+                          <span
+                            className="mono"
+                            style={{
+                              ...styles.docTypeBadge,
+                              color: isDiagram ? '#6E8AE6' : '#52A87A',
+                              borderColor: isDiagram ? 'rgba(110,138,230,0.3)' : 'rgba(82,168,122,0.3)',
+                              background: isDiagram ? 'rgba(110,138,230,0.1)' : 'rgba(82,168,122,0.1)',
+                            }}
+                          >
+                            {isDiagram ? 'STUDIO' : 'MAP'}
+                          </span>
+                        </div>
+                        <div className="mono" style={styles.docMeta}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Clock size={10} /> {m.createdAt}
+                          </span>
+                          <span>·</span>
+                          <span>
+                            {isDiagram
+                              ? `${nodeCount} nodes`
+                              : `${explored}/${m.branches.length} branches`}
+                          </span>
+                        </div>
+
+                        <div style={styles.docCardActions}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenMap(m);
+                            }}
+                            className="ml-btn"
+                            style={styles.cardOpenBtn}
+                          >
+                            <span>{isDiagram ? 'Open Studio' : 'Open'}</span>
+                            <ArrowUpRight size={12} />
+                          </button>
+
+                          {!isDiagram && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenQuiz(m);
+                              }}
+                              className="ml-btn"
+                              style={styles.cardGhostBtn}
+                              title="Retention Quiz"
+                            >
+                              <HelpCircle size={12} />
+                              <span>Quiz</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (window.confirm(`Delete "${m.title}"? This action cannot be undone.`)) {
+                                onDeleteMap(m.id);
+                              }
+                            }}
+                            style={styles.cardDeleteBtn}
+                            title="Delete"
+                          >
+                            <Trash2 size={13} />
+                          </button>
                         </div>
                       </div>
-                      {m.docType !== 'diagram' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenQuiz(m);
-                          }}
-                          className="ml-btn"
-                          style={styles.rowActionBtn}
-                        >
-                          Quiz
-                        </button>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (window.confirm(`Delete "${m.title}"? This action cannot be undone.`)) {
-                            onDeleteMap(m.id);
-                          }
-                        }}
-                        style={styles.trashBtn}
-                        title="Delete"
-                      >
-                        <Trash2 size={13} />
-                      </button>
                     </div>
                   );
                 })}
               </div>
-            </section>
-          )}
+            )}
 
-          <section style={{ gridColumn: olderMaps.length === 0 ? '1 / -1' : 'auto' }}>
-            <div style={styles.sectionHeader}>
-              <span className="mono" style={styles.sectionLabel}>
-                EXPLORE TOPICS
-              </span>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                1-click map
-              </span>
-            </div>
-
-            <div style={styles.topicGrid}>
-              {TRENDING_TOPICS.slice(0, 6).map((t, idx) => {
-                const accent = BRANCH_COLORS[idx % BRANCH_COLORS.length].accent;
-                return (
-                  <button
-                    key={idx}
-                    onClick={() =>
-                      buildTarget === 'studio' && onCreateStudioFromTopic
-                        ? onCreateStudioFromTopic(t.title)
-                        : onCreateMap(t.title)
-                    }
-                    className="ml-row"
-                    style={styles.topicCard}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                      <span className="mono" style={{ ...styles.catLabel, color: accent }}>
-                        {t.category}
-                      </span>
-                      <ArrowUpRight size={13} color="var(--muted)" />
-                    </div>
-                    <div style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--text)', textAlign: 'left', lineHeight: 1.35 }}>
-                      {t.title}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            {filteredFiles.length > 8 && !fileSearch.trim() && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 14 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAllFiles((v) => !v)}
+                  className="ml-btn"
+                  style={styles.showMoreBtn}
+                >
+                  {showAllFiles ? 'Show fewer' : `Show all (${filteredFiles.length} files)`}
+                </button>
+              </div>
+            )}
           </section>
-        </div>
+        </main>
+      </div>
 
-        <footer style={styles.footer}>
-          <div style={styles.footerText}>
-            <span>Made by </span>
-            <strong style={{ color: 'var(--text)', fontWeight: 600 }}>Sewak Singh</strong>
-            <span> · Free for everyone</span>
+      {/* HIDDEN BACKUP INPUT */}
+      <input
+        ref={backupInputRef}
+        type="file"
+        accept=".json"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f && onImportBackup) onImportBackup(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* COMMAND PALETTE (Ctrl+K) */}
+      {cmdOpen && (
+        <div style={styles.modalOverlay} onClick={() => setCmdOpen(false)}>
+          <div style={styles.cmdModal} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Quick Command Palette">
+            <div style={styles.cmdInputRow}>
+              <Search size={15} color="var(--muted)" />
+              <input
+                ref={cmdInputRef}
+                value={cmdQuery}
+                onChange={(e) => {
+                  setCmdQuery(e.target.value);
+                  setCmdIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setCmdOpen(false);
+                  } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setCmdIndex((i) => (cmdItems.length ? (i + 1) % cmdItems.length : 0));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setCmdIndex((i) => (cmdItems.length ? (i - 1 + cmdItems.length) % cmdItems.length : 0));
+                  } else if (e.key === 'Enter' && cmdItems[cmdIndex]) {
+                    e.preventDefault();
+                    setCmdOpen(false);
+                    cmdItems[cmdIndex].action();
+                  }
+                }}
+                placeholder="Jump to a diagram, switch theme, or run an action..."
+                style={styles.cmdInput}
+              />
+              <span className="mono" style={styles.kbd}>↑↓ ↵</span>
+            </div>
+            <div style={styles.cmdList}>
+              {cmdItems.length === 0 ? (
+                <div style={{ padding: '20px 12px', textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>
+                  No matching commands or documents.
+                </div>
+              ) : (
+                cmdItems.map((item, idx) => {
+                  const prevGroup = idx > 0 ? cmdItems[idx - 1].group : null;
+                  const showHeader = item.group !== prevGroup;
+                  const active = idx === cmdIndex;
+                  return (
+                    <React.Fragment key={item.id}>
+                      {showHeader && (
+                        <div className="mono" style={{ ...styles.cmdGroupLabel, marginTop: idx === 0 ? 0 : 6 }}>
+                          {item.group}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onMouseEnter={() => setCmdIndex(idx)}
+                        onClick={() => {
+                          setCmdOpen(false);
+                          item.action();
+                        }}
+                        className="ml-row"
+                        style={{
+                          ...styles.cmdItem,
+                          ...(active ? styles.cmdItemActive : {}),
+                        }}
+                      >
+                        <span style={{ fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {item.label}
+                        </span>
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: 10.5,
+                            color:
+                              item.group === 'DOCUMENTS'
+                                ? item.isDiagram
+                                  ? '#6E8AE6'
+                                  : '#52A87A'
+                                : 'var(--muted)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {item.hint}
+                        </span>
+                      </button>
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </footer>
-      </main>
+        </div>
+      )}
 
+      {/* SUPPORT MODAL */}
       {supportOpen && (
         <div style={styles.modalOverlay} onClick={() => setSupportOpen(false)}>
           <div style={styles.supportModal} onClick={(e) => e.stopPropagation()}>
@@ -707,72 +1023,171 @@ export default function HomeView({
 }
 
 const styles = {
-  page: {
-    minHeight: '100%',
+  shell: {
+    minHeight: '100vh',
+    display: 'flex',
+    background: 'var(--bg)',
+    color: 'var(--text)',
+  },
+  sidebar: {
+    width: 236,
+    flexShrink: 0,
+    background: 'var(--surface)',
+    borderRight: '1px solid var(--border)',
     display: 'flex',
     flexDirection: 'column',
-    overflowY: 'auto',
+    padding: '16px 12px',
+    position: 'sticky',
+    top: 0,
+    height: '100vh',
   },
-  header: {
-    position: 'relative',
-    zIndex: 50,
-    width: '100%',
-    borderBottom: '1px solid var(--border)',
-    padding: '12px 16px',
+  sidebarTop: {
     display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    backdropFilter: 'blur(8px)',
+    flexDirection: 'column',
+    gap: 14,
+    marginBottom: 18,
   },
   brand: {
     display: 'flex',
     alignItems: 'center',
     gap: 9,
+    padding: '0 4px',
   },
   wordmark: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: 600,
     letterSpacing: -0.3,
     color: 'var(--text)',
   },
-  topSupportBtn: {
-    background: 'rgba(224, 108, 82, 0.12)',
-    border: '1px solid rgba(224, 108, 82, 0.32)',
-    color: 'var(--text)',
-    borderRadius: 6,
-    height: 32,
-    padding: '0 10px',
-    fontSize: 12,
-    fontWeight: 500,
-    whiteSpace: 'nowrap',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 5,
-    cursor: 'pointer',
-  },
-  iconBtn: {
-    background: 'var(--surface)',
-    border: '1px solid var(--border)',
-    color: 'var(--text-soft)',
-    width: 30,
-    height: 30,
-    borderRadius: 6,
-    display: 'grid',
-    placeItems: 'center',
-    cursor: 'pointer',
-  },
-  apiStatusBtn: {
+  newPrimaryBtn: {
+    width: '100%',
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 7,
-    background: 'var(--surface)',
+    background: 'var(--accent)',
+    color: 'var(--accent-inv)',
+    border: 'none',
+    borderRadius: 8,
+    padding: '9px 12px',
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  navSection: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 3,
+    overflowY: 'auto',
+  },
+  navLabel: {
+    fontSize: 10,
+    letterSpacing: 0.9,
+    color: 'var(--muted)',
+    padding: '4px 8px 6px',
+  },
+  navItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 9,
+    width: '100%',
+    padding: '8px 10px',
+    borderRadius: 7,
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--text-soft)',
+    fontSize: 13,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  navItemActive: {
+    background: 'var(--surface-2)',
+    color: 'var(--text)',
+    fontWeight: 600,
+  },
+  navCount: {
+    fontSize: 11,
+    color: 'var(--muted)',
+  },
+  sidebarFooter: {
+    borderTop: '1px solid var(--border)',
+    paddingTop: 12,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+  },
+  sidebarUtilBtn: {
+    flex: 1,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    background: 'var(--surface-2)',
     border: '1px solid var(--border)',
     color: 'var(--text-soft)',
     borderRadius: 6,
-    height: 30,
+    padding: '6px 8px',
+    fontSize: 11.5,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  sidebarCredit: {
+    fontSize: 11.5,
+    color: 'var(--muted)',
+    textAlign: 'center',
+  },
+  workspace: {
+    flex: 1,
+    minWidth: 0,
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  header: {
+    position: 'sticky',
+    top: 0,
+    zIndex: 20,
+    background: 'var(--surface-glass)',
+    borderBottom: '1px solid var(--border)',
+    padding: '10px 24px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backdropFilter: 'blur(8px)',
+  },
+  cmdTriggerBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    maxWidth: 360,
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 8,
+    height: 34,
     padding: '0 10px',
     cursor: 'pointer',
+  },
+  cmdTriggerBtnMobile: {
+    display: 'grid',
+    placeItems: 'center',
+    width: 34,
+    height: 34,
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 8,
+    cursor: 'pointer',
+    flexShrink: 0,
+  },
+  kbd: {
+    fontSize: 10.5,
+    fontFamily: 'JetBrains Mono, monospace',
+    color: 'var(--muted)',
+    border: '1px solid var(--border)',
+    borderRadius: 5,
+    padding: '1px 5px',
+    flexShrink: 0,
   },
   themePickerWrap: {
     position: 'relative',
@@ -787,11 +1202,13 @@ const styles = {
     borderColor: 'var(--border)',
     color: 'var(--text)',
     borderRadius: 7,
+    height: 34,
+    padding: '0 10px',
     cursor: 'pointer',
   },
   themeSwatchDot: {
-    width: 11,
-    height: 11,
+    width: 10,
+    height: 10,
     borderRadius: 999,
     border: '1px solid var(--border-strong)',
     flexShrink: 0,
@@ -839,97 +1256,151 @@ const styles = {
     background: 'var(--surface-2)',
     borderColor: 'var(--border-strong)',
   },
-  kbd: {
-    fontSize: 11,
-    fontFamily: 'JetBrains Mono, monospace',
-    color: 'var(--muted)',
+  topSupportBtn: {
+    background: 'var(--surface)',
     border: '1px solid var(--border)',
-    borderRadius: 5,
-    padding: '2px 5px',
-  },
-  targetModeRow: {
-    display: 'flex',
+    color: 'var(--text-soft)',
+    borderRadius: 7,
+    height: 34,
+    padding: '0 10px',
+    fontSize: 12.5,
+    fontWeight: 500,
+    display: 'inline-flex',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    padding: '8px 10px 4px',
-  },
-  targetModeBtn: {
-    background: 'transparent',
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: 'var(--border)',
-    color: 'var(--muted)',
-    borderRadius: 6,
-    padding: '4px 10px',
-    fontSize: 12,
-    fontWeight: 600,
+    gap: 5,
     cursor: 'pointer',
   },
-  targetModeBtnActive: {
-    background: 'var(--accent)',
-    borderColor: 'var(--accent)',
-    color: 'var(--accent-inv)',
+  apiStatusBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 7,
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    color: 'var(--text-soft)',
+    borderRadius: 7,
+    height: 34,
+    padding: '0 10px',
+    cursor: 'pointer',
   },
   main: {
     width: '100%',
-    maxWidth: 980,
+    maxWidth: 1120,
     margin: '0 auto',
-    padding: '40px 24px 64px',
+    padding: '22px 24px 48px',
     display: 'flex',
     flexDirection: 'column',
-    gap: 34,
+    gap: 24,
   },
-  heroSection: {
+  heroCard: {
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 16,
+    padding: '20px 22px',
     display: 'flex',
     flexDirection: 'column',
-    gap: 12,
+    gap: 14,
+    boxShadow: '0 8px 30px rgba(0, 0, 0, 0.08)',
   },
-  kicker: {
-    fontSize: 11,
-    letterSpacing: 1.1,
-    color: 'var(--muted)',
+  heroHeaderRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
   },
   heading: {
     margin: 0,
-    fontSize: 'clamp(28px, 4vw, 38px)',
+    fontSize: 'clamp(22px, 2.6vw, 28px)',
     fontWeight: 600,
-    letterSpacing: -0.8,
-    lineHeight: 1.12,
+    letterSpacing: -0.6,
     color: 'var(--text)',
   },
   headingItalic: {
     fontStyle: 'italic',
     fontWeight: 400,
-    fontSize: 'clamp(32px, 4.4vw, 44px)',
-    letterSpacing: -0.4,
   },
-  subheading: {
-    margin: '0 0 6px',
-    fontSize: 14,
-    color: 'var(--text-soft)',
-    maxWidth: 560,
-    lineHeight: 1.5,
+  modeSwitch: {
+    display: 'inline-flex',
+    background: 'var(--bg)',
+    border: '1px solid var(--border)',
+    borderRadius: 8,
+    padding: 3,
+    gap: 2,
+  },
+  modeSwitchBtn: {
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--muted)',
+    borderRadius: 6,
+    padding: '5px 11px',
+    fontSize: 12,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  modeSwitchBtnActive: {
+    background: 'var(--surface-2)',
+    color: 'var(--text)',
   },
   promptBox: {
     display: 'flex',
     flexDirection: 'column',
     gap: 8,
-    background: 'var(--surface)',
+    background: 'var(--bg)',
     border: '1px solid var(--border-strong)',
     borderRadius: 10,
-    padding: 7,
-    boxShadow: '0 6px 22px var(--shadow)',
+    padding: 5,
   },
   promptRow: {
     display: 'flex',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  promptInput: {
+    flex: '1 1 220px',
+    background: 'transparent',
+    border: 'none',
+    outline: 'none',
+    color: 'var(--text)',
+    fontSize: 14,
+    padding: '8px 6px',
+  },
+  promptActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+  },
+  ghostBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    background: 'var(--surface)',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'var(--border)',
+    color: 'var(--text-soft)',
+    borderRadius: 7,
+    padding: '7px 11px',
+    fontSize: 12.5,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  buildBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    background: 'var(--accent)',
+    color: 'var(--accent-inv)',
+    border: 'none',
+    borderRadius: 7,
+    padding: '8px 14px',
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: 'pointer',
   },
   sourceTextarea: {
     width: '100%',
-    background: 'var(--bg)',
+    background: 'var(--surface)',
     border: '1px solid var(--border)',
     borderRadius: 8,
     padding: '10px 12px',
@@ -938,238 +1409,220 @@ const styles = {
     lineHeight: 1.5,
     resize: 'vertical',
     outline: 'none',
+    fontFamily: 'inherit',
   },
-  promptInput: {
-    flex: '1 1 260px',
-    background: 'transparent',
-    border: 'none',
-    color: 'var(--text)',
-    fontSize: 14,
-    padding: '8px 12px',
-    outline: 'none',
-  },
-  promptActions: {
+  starterStrip: {
     display: 'flex',
-    gap: 6,
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 7,
   },
-  chatBtn: {
+  starterPill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    background: 'var(--surface-2)',
+    border: '1px solid var(--border)',
+    color: 'var(--text)',
+    borderRadius: 999,
+    padding: '5px 11px',
+    fontSize: 12,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  topicChipBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
     background: 'transparent',
     border: '1px solid var(--border)',
     color: 'var(--text-soft)',
-    borderRadius: 7,
-    padding: '8px 13px',
-    fontSize: 13,
-    fontWeight: 500,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    cursor: 'pointer',
-  },
-  buildBtn: {
-    background: 'var(--accent)',
-    border: 'none',
-    color: 'var(--accent-inv)',
-    borderRadius: 7,
-    padding: '8px 15px',
-    fontSize: 13,
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
+    borderRadius: 999,
+    padding: '5px 10px',
+    fontSize: 11.5,
     cursor: 'pointer',
   },
   sectionHeader: {
     display: 'flex',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 12,
   },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: 600,
-    letterSpacing: 0.8,
+    letterSpacing: 1.0,
     color: 'var(--muted)',
   },
-  featuredCard: {
+  countPill: {
+    fontSize: 11,
+    color: 'var(--text-soft)',
     background: 'var(--surface)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: 12,
-    padding: '18px 20px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 20,
-    flexWrap: 'wrap',
-    boxShadow: '0 6px 22px var(--shadow)',
+    border: '1px solid var(--border)',
+    borderRadius: 999,
+    padding: '1px 8px',
+  },
+  mobileTab: {
+    background: 'transparent',
+    border: '1px solid var(--border)',
+    color: 'var(--muted)',
+    borderRadius: 6,
+    padding: '4px 8px',
+    fontSize: 11,
+    fontWeight: 600,
     cursor: 'pointer',
   },
-  featuredLeft: {
-    flex: '1 1 320px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-  },
-  featuredTitle: {
-    margin: 0,
-    fontSize: 18,
-    fontWeight: 600,
-    letterSpacing: -0.3,
+  mobileTabActive: {
+    background: 'var(--surface-2)',
     color: 'var(--text)',
   },
-  branchPillsRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  branchChip: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    fontSize: 11.5,
-    color: 'var(--text-soft)',
-    background: 'var(--surface-2)',
-    border: '1px solid var(--border)',
-    borderRadius: 6,
-    padding: '4px 9px',
-  },
-  featuredFooter: {
-    display: 'flex',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 2,
-  },
-  openCanvasBtn: {
-    background: 'var(--accent)',
-    color: 'var(--accent-inv)',
-    border: 'none',
-    borderRadius: 7,
-    padding: '7px 13px',
-    fontSize: 12.5,
-    fontWeight: 600,
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 5,
-    cursor: 'pointer',
-  },
-  quizOutlineBtn: {
-    background: 'transparent',
-    color: 'var(--text-soft)',
-    border: '1px solid var(--border)',
-    borderRadius: 7,
-    padding: '7px 12px',
-    fontSize: 12.5,
-    fontWeight: 500,
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 5,
-    cursor: 'pointer',
-  },
-  previewBox: {
-    background: 'var(--bg)',
-    border: '1px solid var(--border)',
-    borderRadius: 10,
-    padding: '6px 10px',
-    display: 'grid',
-    placeItems: 'center',
-  },
-  columns: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-    gap: 24,
-    alignItems: 'start',
-  },
-  tableBox: {
+  sortSelect: {
     background: 'var(--surface)',
     border: '1px solid var(--border)',
-    borderRadius: 10,
-    overflow: 'hidden',
-  },
-  rowItem: {
-    padding: '12px 14px',
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
+    color: 'var(--text-soft)',
+    borderRadius: 7,
+    padding: '5px 8px',
+    fontSize: 12,
+    outline: 'none',
     cursor: 'pointer',
   },
-  rowTitle: {
+  archiveFilterInput: {
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    color: 'var(--text)',
+    borderRadius: 7,
+    padding: '5px 10px',
+    fontSize: 12,
+    width: 155,
+    outline: 'none',
+  },
+  cardsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))',
+    gap: 14,
+  },
+  docCard: {
+    background: 'var(--surface)',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'var(--border)',
+    borderRadius: 14,
+    overflow: 'hidden',
+    display: 'flex',
+    flexDirection: 'column',
+    cursor: 'pointer',
+    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
+    transition: 'transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease',
+  },
+  docCardFeatured: {
+    borderColor: 'var(--border-strong)',
+  },
+  docThumb: {
+    position: 'relative',
+    height: 118,
+    background: 'var(--bg)',
+    backgroundImage: 'radial-gradient(var(--grid-line) 1px, transparent 1px)',
+    backgroundSize: '14px 14px',
+    borderBottom: '1px solid var(--border)',
+    padding: 8,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  docTypeBadge: {
+    fontSize: 9.5,
+    fontWeight: 600,
+    letterSpacing: 0.4,
+    padding: '2px 6px',
+    borderRadius: 5,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    flexShrink: 0,
+  },
+  docCardBody: {
+    padding: '11px 12px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+    flex: 1,
+  },
+  docTitle: {
     fontSize: 13.5,
-    fontWeight: 500,
+    fontWeight: 600,
     color: 'var(--text)',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
   },
-  rowMeta: {
+  docMeta: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
     fontSize: 11,
     color: 'var(--muted)',
-    marginTop: 3,
   },
-  rowActionBtn: {
+  docCardActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  cardOpenBtn: {
+    flex: 1,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
     background: 'var(--surface-2)',
     border: '1px solid var(--border)',
-    color: 'var(--text-soft)',
-    borderRadius: 5,
-    padding: '4px 9px',
+    color: 'var(--text)',
+    borderRadius: 6,
+    padding: '5px 8px',
     fontSize: 11.5,
-    fontWeight: 500,
+    fontWeight: 600,
     cursor: 'pointer',
   },
-  trashBtn: {
+  cardGhostBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    background: 'transparent',
+    border: '1px solid var(--border)',
+    color: 'var(--text-soft)',
+    borderRadius: 6,
+    padding: '5px 8px',
+    fontSize: 11.5,
+    cursor: 'pointer',
+  },
+  cardDeleteBtn: {
     background: 'transparent',
     border: 'none',
     color: 'var(--muted)',
-    cursor: 'pointer',
-    padding: 4,
+    padding: 5,
+    borderRadius: 6,
     display: 'grid',
     placeItems: 'center',
-  },
-  topicGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-    gap: 10,
-  },
-  topicCard: {
-    background: 'var(--surface)',
-    border: '1px solid var(--border)',
-    borderRadius: 10,
-    padding: '13px 14px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
     cursor: 'pointer',
   },
-  catLabel: {
-    fontSize: 10.5,
-    fontWeight: 600,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  footer: {
-    marginTop: 14,
-    paddingTop: 18,
-    borderTop: '1px solid var(--border)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  footerText: {
-    fontSize: 12.5,
-    color: 'var(--muted)',
-  },
-  supportBtn: {
+  emptyCard: {
     background: 'var(--surface)',
     border: '1px solid var(--border)',
-    color: 'var(--text)',
-    borderRadius: 7,
-    padding: '6px 12px',
-    fontSize: 12,
+    borderRadius: 12,
+    padding: '36px 20px',
+    textAlign: 'center',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  showMoreBtn: {
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    color: 'var(--text-soft)',
+    borderRadius: 8,
+    padding: '8px 16px',
+    fontSize: 12.5,
     fontWeight: 500,
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
     cursor: 'pointer',
   },
   modalOverlay: {
@@ -1181,6 +1634,61 @@ const styles = {
     placeItems: 'center',
     zIndex: 100,
     padding: 16,
+  },
+  cmdModal: {
+    width: '100%',
+    maxWidth: 520,
+    background: 'var(--surface)',
+    border: '1px solid var(--border-strong)',
+    borderRadius: 12,
+    overflow: 'hidden',
+    boxShadow: '0 24px 60px var(--shadow)',
+  },
+  cmdInputRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    padding: '12px 14px',
+    borderBottom: '1px solid var(--border)',
+  },
+  cmdInput: {
+    flex: 1,
+    background: 'transparent',
+    border: 'none',
+    outline: 'none',
+    color: 'var(--text)',
+    fontSize: 14,
+  },
+  cmdList: {
+    maxHeight: 340,
+    overflowY: 'auto',
+    padding: '8px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+  },
+  cmdGroupLabel: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+    color: 'var(--muted)',
+    padding: '4px 8px',
+  },
+  cmdItem: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    width: '100%',
+    padding: '8px 10px',
+    borderRadius: 7,
+    border: 'none',
+    background: 'transparent',
+    fontSize: 13,
+    cursor: 'pointer',
+    textAlign: 'left',
+  },
+  cmdItemActive: {
+    background: 'var(--surface-2)',
   },
   supportModal: {
     width: '100%',

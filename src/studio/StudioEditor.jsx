@@ -48,6 +48,7 @@ import {
   Play,
   Link2,
   X,
+  HelpCircle,
 } from 'lucide-react';
 import {
   executeOfflineWorkflow,
@@ -227,6 +228,15 @@ export default function StudioEditor({
   const [viewport, setViewport] = useState(() => activeBranch?.viewport || { x: 80, y: 80, zoom: 1 });
   const [showGrid, setShowGrid] = useState(true);
   const [snapToGrid, setSnapToGrid] = useState(true);
+  const [graphLocked, setGraphLocked] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [canvasToast, setCanvasToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const showCanvasToast = useCallback((msg) => {
+    setCanvasToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setCanvasToast(null), 1800);
+  }, []);
   const [leftOpen, setLeftOpen] = useState(!isMobileInit);
   const [rightOpen, setRightOpen] = useState(!isMobileInit);
 
@@ -357,6 +367,7 @@ export default function StudioEditor({
 
   const commitGraph = useCallback(
     (nextNodes, nextEdges, pushUndo = true) => {
+      if (graphLocked) return;
       if (pushUndo) {
         setUndoStack((prev) => [...prev.slice(-39), { nodes, edges }]);
         setRedoStack([]);
@@ -368,24 +379,24 @@ export default function StudioEditor({
         })
       );
     },
-    [nodes, edges, onUpdateDoc]
+    [graphLocked, nodes, edges, onUpdateDoc]
   );
 
   const handleUndo = useCallback(() => {
-    if (!undoStack.length) return;
+    if (graphLocked || !undoStack.length) return;
     const prevSnap = undoStack[undoStack.length - 1];
     setRedoStack((r) => [...r, { nodes, edges }]);
     setUndoStack((u) => u.slice(0, -1));
     onUpdateDoc((prev) => updateActiveBranch(prev, { nodes: prevSnap.nodes, edges: prevSnap.edges }));
-  }, [undoStack, nodes, edges, onUpdateDoc]);
+  }, [graphLocked, undoStack, nodes, edges, onUpdateDoc]);
 
   const handleRedo = useCallback(() => {
-    if (!redoStack.length) return;
+    if (graphLocked || !redoStack.length) return;
     const nextSnap = redoStack[redoStack.length - 1];
     setUndoStack((u) => [...u, { nodes, edges }]);
     setRedoStack((r) => r.slice(0, -1));
     onUpdateDoc((prev) => updateActiveBranch(prev, { nodes: nextSnap.nodes, edges: nextSnap.edges }));
-  }, [redoStack, nodes, edges, onUpdateDoc]);
+  }, [graphLocked, redoStack, nodes, edges, onUpdateDoc]);
 
   const selectedNodes = useMemo(() => nodes.filter((n) => selectedNodeIds.includes(n.id)), [nodes, selectedNodeIds]);
   const selectedEdge = useMemo(() => edges.find((e) => e.id === selectedEdgeId) || null, [edges, selectedEdgeId]);
@@ -451,6 +462,7 @@ export default function StudioEditor({
   }, []);
 
   const addShapeAtCenter = (item) => {
+    if (graphLocked) return;
     const anchor = selectedNodes.length === 1 && selectedNodes[0].shape !== 'container' && item.shape !== 'container'
       ? selectedNodes[0]
       : null;
@@ -511,6 +523,7 @@ export default function StudioEditor({
   };
 
   const deleteSelection = useCallback(() => {
+    if (graphLocked) return;
     if (selectedEdgeId) {
       commitGraph(nodes, edges.filter((e) => e.id !== selectedEdgeId));
       setSelectedEdgeId(null);
@@ -526,10 +539,10 @@ export default function StudioEditor({
       edges.filter((e) => !unlockedIds.has(e.source) && !unlockedIds.has(e.target))
     );
     setSelectedNodeIds([]);
-  }, [selectedEdgeId, selectedNodeIds, nodes, edges, commitGraph]);
+  }, [graphLocked, selectedEdgeId, selectedNodeIds, nodes, edges, commitGraph]);
 
   const duplicateSelection = useCallback(() => {
-    if (!selectedNodeIds.length) return;
+    if (graphLocked || !selectedNodeIds.length) return;
     const clones = nodes
       .filter((n) => selectedNodeIds.includes(n.id))
       .map((n) => ({
@@ -541,24 +554,24 @@ export default function StudioEditor({
       }));
     commitGraph([...nodes, ...clones], edges);
     setSelectedNodeIds(clones.map((c) => c.id));
-  }, [selectedNodeIds, nodes, edges, commitGraph]);
+  }, [graphLocked, selectedNodeIds, nodes, edges, commitGraph]);
 
   const groupSelection = useCallback(() => {
-    if (selectedNodeIds.length < 2) return;
+    if (graphLocked || selectedNodeIds.length < 2) return;
     const gid = makeId('grp');
     commitGraph(
       nodes.map((n) => (selectedNodeIds.includes(n.id) ? { ...n, groupId: gid } : n)),
       edges
     );
-  }, [selectedNodeIds, nodes, edges, commitGraph]);
+  }, [graphLocked, selectedNodeIds, nodes, edges, commitGraph]);
 
   const ungroupSelection = useCallback(() => {
-    if (!selectedNodeIds.length) return;
+    if (graphLocked || !selectedNodeIds.length) return;
     commitGraph(
       nodes.map((n) => (selectedNodeIds.includes(n.id) ? { ...n, groupId: null } : n)),
       edges
     );
-  }, [selectedNodeIds, nodes, edges, commitGraph]);
+  }, [graphLocked, selectedNodeIds, nodes, edges, commitGraph]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -581,7 +594,7 @@ export default function StudioEditor({
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
         if (selectedNodes.length) setClipboard(JSON.parse(JSON.stringify(selectedNodes)));
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-        if (clipboard.length) {
+        if (!graphLocked && clipboard.length) {
           e.preventDefault();
           const pasted = clipboard.map((n) => ({ ...n, id: makeId('n'), x: n.x + 36, y: n.y + 36 }));
           commitGraph([...nodes, ...pasted], edges);
@@ -597,6 +610,18 @@ export default function StudioEditor({
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelection();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((s) => !s);
+      } else if (e.key === 'Escape' && shortcutsOpen) {
+        setShortcutsOpen(false);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setGraphLocked((g) => {
+          const next = !g;
+          showCanvasToast(next ? 'Graph locked (read-only)' : 'Graph unlocked');
+          return next;
+        });
       }
     };
     const onKeyUp = (e) => {
@@ -610,6 +635,7 @@ export default function StudioEditor({
     };
   }, [
     inlineEdit,
+    graphLocked,
     handleUndo,
     handleRedo,
     duplicateSelection,
@@ -626,6 +652,7 @@ export default function StudioEditor({
 
   // Canvas pointer handlers
   const handleCanvasPointerDown = (e) => {
+    window.getSelection?.()?.removeAllRanges?.();
     if (e.button === 1 || tool === 'pan' || spaceHeldRef.current) {
       interactionRef.current = {
         mode: 'pan',
@@ -647,7 +674,7 @@ export default function StudioEditor({
   const handleNodePointerDown = (e, node) => {
     e.stopPropagation();
     if (tool === 'pan' || spaceHeldRef.current) return;
-    if (tool === 'connect') {
+    if (tool === 'connect' && !graphLocked) {
       if (!connectSourceId) {
         setConnectSourceId(node.id);
         setSelectedNodeIds([node.id]);
@@ -691,7 +718,7 @@ export default function StudioEditor({
     setSelectedNodeIds(nextSel);
 
     const layerLocked = layerMap.get(node.layerId || 'layer_default')?.locked;
-    if (node.locked || layerLocked) return;
+    if (graphLocked || node.locked || layerLocked) return;
 
     const pt = screenToCanvas(e.clientX, e.clientY);
     const movingNodes = nodes.filter((n) => nextSel.includes(n.id) && !n.locked);
@@ -706,7 +733,7 @@ export default function StudioEditor({
 
   const handleResizePointerDown = (e) => {
     e.stopPropagation();
-    if (!selectedNodes.length) return;
+    if (graphLocked || !selectedNodes.length) return;
     const minX = Math.min(...selectedNodes.map((n) => n.x));
     const minY = Math.min(...selectedNodes.map((n) => n.y));
     const maxX = Math.max(...selectedNodes.map((n) => n.x + n.w));
@@ -722,6 +749,7 @@ export default function StudioEditor({
 
   const handlePortPointerDown = (e, node, portPoint) => {
     e.stopPropagation();
+    if (graphLocked) return;
     interactionRef.current = { mode: 'connect', sourceId: node.id };
     setConnecting({
       sourceId: node.id,
@@ -891,24 +919,46 @@ export default function StudioEditor({
     }
   };
 
-  const handleWheel = (e) => {
-    if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) > 0) {
+  // Smooth mouse-wheel panning & Ctrl/Cmd+wheel (or trackpad pinch) zooming
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const onWheel = (e) => {
       e.preventDefault();
-      const rect = canvasRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const factor = e.deltaY < 0 ? 1.09 : 0.91;
-      const nextZoom = Math.max(0.2, Math.min(2.5, viewport.zoom * factor));
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const cx = (mx - viewport.x) / viewport.zoom;
-      const cy = (my - viewport.y) / viewport.zoom;
-      setViewport({
-        zoom: nextZoom,
-        x: mx - cx * nextZoom,
-        y: my - cy * nextZoom,
-      });
-    }
-  };
+      // Normalize delta across pixel (0), line (1), and page (2) wheel modes
+      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dx = e.deltaX * scale;
+      const dy = e.deltaY * scale;
+
+      if (e.ctrlKey || e.metaKey) {
+        const rect = el.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const clamped = Math.max(-120, Math.min(120, dy));
+        const factor = Math.exp(-clamped * 0.0022);
+        setViewport((v) => {
+          const nextZoom = Math.max(0.2, Math.min(2.5, v.zoom * factor));
+          const cx = (mx - v.x) / v.zoom;
+          const cy = (my - v.y) / v.zoom;
+          return {
+            zoom: nextZoom,
+            x: mx - cx * nextZoom,
+            y: my - cy * nextZoom,
+          };
+        });
+      } else {
+        const panX = e.shiftKey && dx === 0 ? dy : dx;
+        const panY = e.shiftKey && dx === 0 ? 0 : dy;
+        setViewport((v) => ({
+          ...v,
+          x: v.x - panX,
+          y: v.y - panY,
+        }));
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   // Mermaid Split-Screen Validation & Sync (runs full parse so syntax/directive errors & warnings are never hidden)
   const mermaidValidation = useMemo(() => parseMermaid(mermaidCode), [mermaidCode]);
@@ -1444,7 +1494,34 @@ export default function StudioEditor({
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={handleCanvasPointerMove}
           onPointerUp={handleCanvasPointerUp}
-          onWheel={handleWheel}
+          onDoubleClick={(e) => {
+            if (graphLocked || tool === 'pan') return;
+            if (e.target === canvasRef.current || e.target.dataset?.canvasBg === 'true') {
+              const pt = screenToCanvas(e.clientX, e.clientY);
+              const defStyle = getDefaultStyleForShape('process');
+              const newNode = {
+                id: makeId('n'),
+                label: 'New Node',
+                shape: 'process',
+                x: snapVal(pt.x - 75, snapToGrid),
+                y: snapVal(pt.y - 28, snapToGrid),
+                w: 150,
+                h: 56,
+                fill: defStyle.fill,
+                stroke: defStyle.stroke,
+                textColor: '',
+                fontSize: 13,
+                layerId: layers[0]?.id || 'layer_default',
+                locked: false,
+                groupId: null,
+                metadata: {},
+              };
+              commitGraph([...nodes, newNode], edges);
+              setSelectedNodeIds([newNode.id]);
+              setSelectedEdgeId(null);
+              setInlineEdit({ type: 'node', id: newNode.id, value: newNode.label });
+            }
+          }}
           style={{
             ...styles.canvas,
             cursor: tool === 'pan' ? 'grab' : connecting ? 'crosshair' : 'default',
@@ -1532,6 +1609,7 @@ export default function StudioEditor({
                       }}
                       onDoubleClick={(ev) => {
                         ev.stopPropagation();
+                        if (graphLocked) return;
                         setInlineEdit({ type: 'edge', id: edge.id, value: edge.label || '' });
                       }}
                     />
@@ -1559,6 +1637,7 @@ export default function StudioEditor({
                         }}
                         onDoubleClick={(ev) => {
                           ev.stopPropagation();
+                          if (graphLocked) return;
                           setInlineEdit({ type: 'edge', id: edge.id, value: edge.label || '' });
                         }}
                       >
@@ -1596,6 +1675,7 @@ export default function StudioEditor({
                   onPointerDown={(e) => handleNodePointerDown(e, node)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
+                    if (graphLocked) return;
                     setInlineEdit({ type: 'node', id: node.id, value: node.label || '' });
                   }}
                   style={{
@@ -1604,7 +1684,7 @@ export default function StudioEditor({
                     top: node.y,
                     width: node.w,
                     height: node.h,
-                    cursor: node.locked ? 'not-allowed' : 'move',
+                    cursor: graphLocked || node.locked ? 'default' : 'move',
                     userSelect: 'none',
                     borderRadius: 10,
                     boxShadow:
@@ -1642,7 +1722,7 @@ export default function StudioEditor({
                   })()}
 
                   {/* Connection Ports */}
-                  {isSel &&
+                  {isSel && !graphLocked &&
                     Object.entries(ports).map(([dir, pt]) => (
                       <div
                         key={dir}
@@ -1694,11 +1774,101 @@ export default function StudioEditor({
                   pointerEvents: 'none',
                 }}
               >
-                <div
-                  onPointerDown={handleResizePointerDown}
-                  style={{ ...styles.resizeHandle, pointerEvents: 'auto' }}
-                  title="Drag to resize"
-                />
+                {!graphLocked && (
+                  <div
+                    onPointerDown={handleResizePointerDown}
+                    style={{ ...styles.resizeHandle, pointerEvents: 'auto' }}
+                    title="Drag to resize"
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Whimsical-style Contextual Floating Node Toolbar */}
+            {selectedNodes.length === 1 && !graphLocked && !inlineEdit && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'absolute',
+                  left: selectedNodes[0].x + selectedNodes[0].w / 2,
+                  top: selectedNodes[0].y - 44,
+                  transform: 'translateX(-50%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '4px 6px',
+                  borderRadius: 10,
+                  background: 'var(--surface-glass)',
+                  border: '1px solid var(--border-strong)',
+                  boxShadow: '0 8px 20px rgba(0,0,0,0.28)',
+                  backdropFilter: 'blur(8px)',
+                  zIndex: 25,
+                  userSelect: 'none',
+                }}
+                role="toolbar"
+                aria-label="Node quick actions"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTool('connect');
+                    setConnectSourceId(selectedNodes[0].id);
+                    showCanvasToast('Click a target node to connect');
+                  }}
+                  style={styles.ctxIconBtn}
+                  title="Connect from this node"
+                >
+                  <Link2 size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={duplicateSelection}
+                  style={styles.ctxIconBtn}
+                  title="Duplicate (Ctrl+D)"
+                >
+                  <Copy size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSelectedNodes((n) => ({ ...n, locked: !n.locked }))}
+                  style={{ ...styles.ctxIconBtn, color: selectedNodes[0].locked ? '#E5C07B' : 'var(--text-soft)' }}
+                  title={selectedNodes[0].locked ? 'Unlock Node' : 'Lock Node'}
+                >
+                  {selectedNodes[0].locked ? <Unlock size={13} /> : <Lock size={13} />}
+                </button>
+                <div style={{ width: 1, height: 14, background: 'var(--border)', margin: '0 2px' }} />
+                {[
+                  { stroke: '#6E8AE6', fill: 'rgba(110, 138, 230, 0.16)', name: 'Blue' },
+                  { stroke: '#52A87A', fill: 'rgba(82, 168, 122, 0.16)', name: 'Green' },
+                  { stroke: '#D49B38', fill: 'rgba(212, 155, 56, 0.16)', name: 'Amber' },
+                  { stroke: '#E06C75', fill: 'rgba(224, 108, 117, 0.16)', name: 'Red' },
+                ].map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    onClick={() => updateSelectedNodes((n) => ({ ...n, stroke: c.stroke, fill: c.fill }))}
+                    style={{
+                      width: 14,
+                      height: 14,
+                      borderRadius: 999,
+                      background: c.stroke,
+                      border: selectedNodes[0].stroke === c.stroke ? '2px solid var(--text)' : '1px solid rgba(255,255,255,0.25)',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                    title={`Color: ${c.name}`}
+                  />
+                ))}
+                <div style={{ width: 1, height: 14, background: 'var(--border)', margin: '0 2px' }} />
+                <button
+                  type="button"
+                  onClick={deleteSelection}
+                  style={{ ...styles.ctxIconBtn, color: '#E06C75' }}
+                  title="Delete (Del)"
+                >
+                  <Trash2 size={13} />
+                </button>
               </div>
             )}
 
@@ -1754,6 +1924,75 @@ export default function StudioEditor({
             </div>
           )}
 
+          {/* TOP-CENTER CANVAS LOCK / TOAST HUD */}
+          {graphLocked && (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                top: 12,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '5px 12px',
+                borderRadius: 999,
+                background: 'rgba(229, 192, 123, 0.16)',
+                border: '1px solid rgba(229, 192, 123, 0.45)',
+                color: '#E5C07B',
+                fontSize: 12,
+                fontWeight: 600,
+                backdropFilter: 'blur(8px)',
+                zIndex: 18,
+              }}
+            >
+              <Lock size={13} />
+              <span>Graph locked · Pan & zoom active</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setGraphLocked(false);
+                  showCanvasToast('Graph unlocked');
+                }}
+                style={{
+                  background: 'rgba(229, 192, 123, 0.22)',
+                  border: '1px solid rgba(229, 192, 123, 0.5)',
+                  color: '#E5C07B',
+                  borderRadius: 999,
+                  padding: '2px 8px',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Unlock (L)
+              </button>
+            </div>
+          )}
+
+          {canvasToast && !graphLocked && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 12,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                padding: '5px 12px',
+                borderRadius: 999,
+                background: 'var(--surface-glass)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text)',
+                fontSize: 12,
+                fontWeight: 500,
+                zIndex: 18,
+                pointerEvents: 'none',
+              }}
+            >
+              {canvasToast}
+            </div>
+          )}
+
           {/* BOTTOM-CENTER CANVAS DOCK */}
           <div
             onPointerDown={(e) => e.stopPropagation()}
@@ -1798,12 +2037,15 @@ export default function StudioEditor({
             </button>
             <button
               onClick={() => {
+                if (graphLocked) return;
                 const next = tool === 'connect' ? 'select' : 'connect';
                 setTool(next);
                 setConnectSourceId(next === 'connect' && selectedNodes.length === 1 ? selectedNodes[0].id : null);
               }}
+              disabled={graphLocked}
               style={{
                 ...styles.topTextBtn,
+                opacity: graphLocked ? 0.4 : 1,
                 background: tool === 'connect' ? '#52A87A' : 'var(--surface-2)',
                 borderColor: tool === 'connect' ? '#52A87A' : 'var(--border)',
                 color: tool === 'connect' ? '#fff' : 'var(--text)',
@@ -1813,10 +2055,10 @@ export default function StudioEditor({
               <Link2 size={14} /> {tool === 'connect' ? (connectSourceId ? 'Click Target' : 'Click Source') : 'Connect'}
             </button>
             <div style={styles.divider} />
-            <button onClick={handleUndo} disabled={!undoStack.length} style={{ ...styles.topBtn, opacity: undoStack.length ? 1 : 0.4 }} title="Undo (Ctrl+Z)">
+            <button onClick={handleUndo} disabled={graphLocked || !undoStack.length} style={{ ...styles.topBtn, opacity: !graphLocked && undoStack.length ? 1 : 0.4 }} title="Undo (Ctrl+Z)">
               <Undo2 size={15} />
             </button>
-            <button onClick={handleRedo} disabled={!redoStack.length} style={{ ...styles.topBtn, opacity: redoStack.length ? 1 : 0.4 }} title="Redo (Ctrl+Y)">
+            <button onClick={handleRedo} disabled={graphLocked || !redoStack.length} style={{ ...styles.topBtn, opacity: !graphLocked && redoStack.length ? 1 : 0.4 }} title="Redo (Ctrl+Y)">
               <Redo2 size={15} />
             </button>
             <div style={styles.divider} />
@@ -1837,21 +2079,59 @@ export default function StudioEditor({
             )}
             <div style={styles.divider} />
             <button
-              onClick={() => setShowGrid((g) => !g)}
+              onClick={() => {
+                setShowGrid((g) => {
+                  showCanvasToast(!g ? 'Grid: Shown' : 'Grid: Hidden');
+                  return !g;
+                });
+              }}
               style={{ ...styles.topBtn, color: showGrid ? '#6E8AE6' : 'var(--muted)' }}
               title="Toggle Grid"
             >
               <Grid3X3 size={15} />
             </button>
             <button
-              onClick={() => setSnapToGrid((s) => !s)}
+              onClick={() => {
+                setSnapToGrid((s) => {
+                  showCanvasToast(!s ? 'Snap to grid: On (20px)' : 'Snap to grid: Off (free)');
+                  return !s;
+                });
+              }}
               style={{ ...styles.topBtn, color: snapToGrid ? '#6E8AE6' : 'var(--muted)' }}
-              title="Snap to Grid"
+              title="Snap to Grid (20px)"
             >
               <Magnet size={15} />
             </button>
+            <div style={styles.divider} />
+            <button
+              onClick={() => {
+                setGraphLocked((g) => {
+                  const next = !g;
+                  showCanvasToast(next ? 'Graph locked (read-only)' : 'Graph unlocked');
+                  return next;
+                });
+                setConnectSourceId(null);
+                if (tool === 'connect') setTool('select');
+              }}
+              style={{
+                ...styles.topBtn,
+                background: graphLocked ? 'rgba(229, 192, 123, 0.2)' : 'var(--surface-2)',
+                color: graphLocked ? '#E5C07B' : 'var(--text)',
+                border: graphLocked ? '1px solid rgba(229, 192, 123, 0.45)' : '1px solid transparent',
+              }}
+              title={graphLocked ? 'Unlock Whole Graph (L)' : 'Lock Whole Graph (L)'}
+              aria-pressed={graphLocked}
+              aria-label={graphLocked ? 'Unlock Whole Graph' : 'Lock Whole Graph'}
+            >
+              {graphLocked ? <Lock size={15} /> : <Unlock size={15} />}
+            </button>
             <div style={{ position: 'relative' }}>
-              <button onClick={() => setLayoutMenuOpen((o) => !o)} style={styles.topTextBtn} title="Auto-Layout">
+              <button
+                onClick={() => !graphLocked && setLayoutMenuOpen((o) => !o)}
+                disabled={graphLocked}
+                style={{ ...styles.topTextBtn, opacity: graphLocked ? 0.4 : 1 }}
+                title="Auto-Layout"
+              >
                 <LayoutGrid size={14} /> Layout
               </button>
               {layoutMenuOpen && (
@@ -1889,7 +2169,80 @@ export default function StudioEditor({
                 </div>
               )}
             </div>
+            <div style={styles.divider} />
+            <button
+              onClick={() => setShortcutsOpen((s) => !s)}
+              style={{ ...styles.topBtn, color: shortcutsOpen ? 'var(--accent)' : 'var(--muted)' }}
+              title="Keyboard & Mouse Shortcuts (?)"
+              aria-label="Keyboard Shortcuts"
+            >
+              <HelpCircle size={15} />
+            </button>
           </div>
+
+          {shortcutsOpen && (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                bottom: 64,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                width: 340,
+                maxWidth: 'calc(100% - 24px)',
+                background: 'var(--surface)',
+                border: '1px solid var(--border-strong)',
+                borderRadius: 12,
+                padding: '12px 14px',
+                boxShadow: '0 18px 44px rgba(0,0,0,0.45)',
+                zIndex: 30,
+              }}
+              role="dialog"
+              aria-label="Keyboard and Mouse Shortcuts"
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span className="mono" style={{ fontSize: 11, letterSpacing: 0.8, color: 'var(--muted)' }}>
+                  CANVAS SHORTCUTS
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShortcutsOpen(false)}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--muted)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
+                {[
+                  ['Scroll / Pan', 'Mouse Wheel'],
+                  ['Horizontal Pan', 'Shift + Wheel'],
+                  ['Zoom to Cursor', 'Ctrl + Wheel'],
+                  ['New Node at Cursor', 'Double-Click Canvas'],
+                  ['Lock / Unlock Graph', 'L'],
+                  ['Pan Tool', 'Space + Drag'],
+                  ['Duplicate / Delete', 'Ctrl+D / Del'],
+                  ['Undo / Redo', 'Ctrl+Z / Ctrl+Y'],
+                ].map(([label, keys]) => (
+                  <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: 'var(--text-soft)' }}>{label}</span>
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: 10.5,
+                        color: 'var(--text)',
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 5,
+                        padding: '2px 6px',
+                      }}
+                    >
+                      {keys}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* MINIMAP */}
           {minimapData && (
@@ -1943,6 +2296,22 @@ export default function StudioEditor({
               {selectedNodes.length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
+                    {graphLocked && (
+                      <div
+                        style={{
+                          marginBottom: 8,
+                          padding: '6px 8px',
+                          borderRadius: 6,
+                          background: 'rgba(229, 192, 123, 0.14)',
+                          border: '1px solid rgba(229, 192, 123, 0.35)',
+                          color: '#E5C07B',
+                          fontSize: 11,
+                          fontWeight: 600,
+                        }}
+                      >
+                        Graph locked (press L to unlock)
+                      </div>
+                    )}
                     <div style={styles.groupTitle}>Selection ({selectedNodes.length} node{selectedNodes.length > 1 ? 's' : ''})</div>
                     <div style={styles.actionGrid}>
                       <button onClick={duplicateSelection} style={styles.miniTextBtn} title="Duplicate (Ctrl+D)">
@@ -2632,6 +3001,8 @@ const styles = {
     border: '1px solid var(--border)',
     background: 'var(--surface-2)',
     color: 'var(--text)',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
     fontSize: 12,
     fontWeight: 500,
     display: 'inline-flex',
@@ -2653,7 +3024,18 @@ const styles = {
     gap: 5,
     cursor: 'pointer',
   },
-  zoomText: { fontSize: 12, fontWeight: 600, minWidth: 42, textAlign: 'center', color: 'var(--text-soft)' },
+  zoomText: { fontSize: 12, fontWeight: 600, minWidth: 42, textAlign: 'center', color: 'var(--text-soft)', userSelect: 'none', WebkitUserSelect: 'none' },
+  ctxIconBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    border: 'none',
+    background: 'transparent',
+    color: 'var(--text-soft)',
+    display: 'grid',
+    placeItems: 'center',
+    cursor: 'pointer',
+  },
   divider: { width: 1, height: 18, background: 'var(--border)', margin: '0 2px' },
   aiPanel: {
     position: 'fixed',
@@ -2974,6 +3356,8 @@ const styles = {
     overflow: 'hidden',
     backgroundColor: 'var(--bg)',
     touchAction: 'none',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
   },
   port: {
     position: 'absolute',
