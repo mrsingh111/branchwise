@@ -305,9 +305,9 @@ export default function HomeView({
                   marginLeft: 'auto',
                   whiteSpace: 'nowrap',
                 }}
-                title="Update 1.1 · New themes added: Blueprint, Tokyo Night, Cyberpunk, Amethyst, and Warm Paper"
+                title="Branchwise v1.1"
               >
-                New Themes
+                v1.1
               </span>
             </div>
 
@@ -1261,17 +1261,25 @@ const styles = {
     cursor: 'pointer',
   },
   themeSwatchDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 999,
-    border: '1px solid var(--border-strong)',
+    display: 'inline-block',
+    width: 12,
+    height: 12,
+    minWidth: 12,
+    minHeight: 12,
+    borderRadius: '50%',
+    overflow: 'hidden',
+    boxShadow: 'inset 0 0 0 1px var(--border-strong)',
     flexShrink: 0,
   },
   themeSwatchDotLg: {
-    width: 16,
-    height: 16,
-    borderRadius: 999,
-    border: '1px solid var(--border-strong)',
+    display: 'inline-block',
+    width: 18,
+    height: 18,
+    minWidth: 18,
+    minHeight: 18,
+    borderRadius: '50%',
+    overflow: 'hidden',
+    boxShadow: 'inset 0 0 0 1px var(--border-strong)',
     flexShrink: 0,
   },
   themeDropdown: {
