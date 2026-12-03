@@ -35,6 +35,8 @@ import {
   ChevronRight,
   Copy,
   FileCode2,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import { BRANCH_COLORS } from '../data/presets';
 import { askAboutMap, editMapWithAI, expandNodeWithAI, synthesizeNodes } from '../services/aiProvider';
@@ -139,7 +141,8 @@ export default function MindMapView({
   const [nodeOffsets, setNodeOffsets] = useState({});
   const nodeDragRef = useRef({ active: false, id: null, startX: 0, startY: 0, origDx: 0, origDy: 0, moved: false });
 
-  // Undo stack, inline editing, and Ask vs Edit mode
+  // Undo stack, inline editing, lock, and Ask vs Edit mode
+  const [mapLocked, setMapLocked] = useState(false);
   const [undoStack, setUndoStack] = useState([]);
   const [barMode, setBarMode] = useState('ask'); // 'ask' | 'edit'
   const [editingNode, setEditingNode] = useState(null); // { id, text, isBranch, branchId }
@@ -147,13 +150,27 @@ export default function MindMapView({
   const [copiedMermaid, setCopiedMermaid] = useState(false);
   const [presentIdx, setPresentIdx] = useState(null); // null | 0..branches.length-1
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || editingNode) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setMapLocked((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingNode]);
+
   const commitMapUpdate = (nextMap) => {
+    if (mapLocked) return;
     setUndoStack((prev) => [...prev.slice(-14), map]);
     onUpdateMap(nextMap);
   };
 
   const handleUndo = () => {
-    if (undoStack.length === 0) return;
+    if (mapLocked || undoStack.length === 0) return;
     const prev = undoStack[undoStack.length - 1];
     setUndoStack((s) => s.slice(0, -1));
     onUpdateMap(prev);
@@ -855,6 +872,7 @@ export default function MindMapView({
 
   const startNodeDrag = (e, id) => {
     e.stopPropagation();
+    if (mapLocked) return;
     const cur = nodeOffsets[id] || { dx: 0, dy: 0 };
     nodeDragRef.current = {
       active: true,
@@ -918,6 +936,49 @@ export default function MindMapView({
         setZoom((z) => Math.min(1.6, Math.max(0.38, +(z + delta).toFixed(2))));
       }}
     >
+      {mapLocked && (
+        <div
+          className="no-print"
+          style={{
+            position: 'fixed',
+            top: isMobile ? 62 : 70,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '5px 12px',
+            borderRadius: 999,
+            background: 'rgba(229, 192, 123, 0.16)',
+            border: '1px solid rgba(229, 192, 123, 0.45)',
+            color: '#E5C07B',
+            fontSize: 12,
+            fontWeight: 600,
+            backdropFilter: 'blur(8px)',
+            zIndex: 25,
+          }}
+        >
+          <Lock size={13} />
+          <span>Map locked · Pan & zoom active</span>
+          <button
+            type="button"
+            onClick={() => setMapLocked(false)}
+            style={{
+              background: 'rgba(229, 192, 123, 0.22)',
+              border: '1px solid rgba(229, 192, 123, 0.5)',
+              color: '#E5C07B',
+              borderRadius: 999,
+              padding: '2px 8px',
+              fontSize: 11,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Unlock (L)
+          </button>
+        </div>
+      )}
+
       {/* Top Bar */}
       <header style={{ ...styles.topBar, padding: isMobile ? '10px 12px' : '12px 22px' }} className="no-print">
         <button
@@ -1211,6 +1272,7 @@ export default function MindMapView({
           onPointerDown={(e) => startNodeDrag(e, 'root')}
           onDoubleClick={(e) => {
             e.stopPropagation();
+            if (mapLocked) return;
             setEditingNode({ id: 'root', text: map.title, isBranch: false, branchId: null });
           }}
           onClick={() => {
@@ -1257,6 +1319,7 @@ export default function MindMapView({
                 onPointerDown={(e) => startNodeDrag(e, branch.id)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
+                  if (mapLocked) return;
                   setEditingNode({ id: branch.id, text: branch.label, isBranch: true, branchId: branch.id });
                 }}
                 onClick={() => {
@@ -1347,6 +1410,7 @@ export default function MindMapView({
                       onPointerDown={(e) => startNodeDrag(e, cp.id)}
                       onDoubleClick={(e) => {
                         e.stopPropagation();
+                        if (mapLocked) return;
                         setEditingNode({ id: cp.id, text: cp.label, isBranch: false, branchId: branch.id });
                       }}
                       onClick={() => {
@@ -1743,6 +1807,31 @@ export default function MindMapView({
             >
               <LayoutGrid size={14} style={{ marginRight: 5 }} />
               {layoutMode === 'radial' ? 'Radial' : layoutMode === 'tree' ? 'Tree' : 'Org'}
+            </button>
+            <button
+              onClick={() => {
+                setMapLocked((v) => !v);
+                setLinkMode(false);
+                setLinkSource(null);
+              }}
+              style={{
+                ...styles.toolBtn,
+                width: 'auto',
+                padding: '0 9px',
+                fontSize: 12,
+                color: mapLocked ? '#E5C07B' : 'var(--text-soft)',
+                ...(mapLocked
+                  ? {
+                      background: 'rgba(229, 192, 123, 0.2)',
+                      border: '1px solid rgba(229, 192, 123, 0.45)',
+                    }
+                  : {}),
+              }}
+              title={mapLocked ? 'Unlock Mind Map (L)' : 'Lock Mind Map (L)'}
+              aria-pressed={mapLocked}
+            >
+              {mapLocked ? <Lock size={13} style={{ marginRight: 5 }} /> : <Unlock size={13} style={{ marginRight: 5 }} />}
+              {mapLocked ? 'Locked' : 'Lock'}
             </button>
             <button
               onClick={() => {
