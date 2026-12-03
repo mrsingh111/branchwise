@@ -23,7 +23,8 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 - **3-Level Interactive Knowledge Maps:** Radial, Tree, and Org layouts with automatic overlap resolution, inline editing, Recall blur mode, Mastery tracking, Cross-Node Synthesis, Map-Aware Q&A, Retention Quizzes (available for **Mind Maps** only, not Studio diagrams or templates), and Reasoning Chat.
 - **Bring Your Own Key (11 Providers + Demo Mode):** Supports OpenRouter, Groq, OpenAI, OpenCode Zen, DeepSeek, Together AI, Mistral, xAI Grok, Google Gemini, Ollama, and LM Studio, plus offline Demo mode.
 
-### Update 1.1
+### Update 1.1 — New Themes Added
+- **10 Themes with Dual-Color Swatches:** Keeps Midnight and Light Pro unchanged, plus Ocean, Forest, Sunset, and 5 new advanced themes (**Blueprint**, **Tokyo Night**, **Cyberpunk**, **Amethyst**, **Warm Paper**) — pick one from Home, and it is saved locally.
 - **Redesigned Workspace Dashboard:** Added a left workspace navigation rail (`All Files`, `Studio Diagrams`, `Mind Maps`, `Templates`, `Workflow Demo`, `Backup / Restore`), a compact AI command bar, 1-click starter pills, and a responsive visual thumbnail card grid with live SVG previews, `Recent` / `A–Z` sorting, and instant search filtering.
 - **Text → Visual Mode:** Added a dedicated `Text → Visual` mode in the Home command bar to paste notes, articles, or code and convert them directly into diagrams.
 - **Keyboard-First Command Palette (`Ctrl+K`):** Search and jump to any saved diagram or mind map, switch themes, or launch actions using `ArrowUp` / `ArrowDown` and `Enter`.
@@ -33,7 +34,6 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 
 ### Update 1.0
 - **Mind Map & Studio Map Selector:** Switch between **Mind Map** (3-level knowledge tree with Retention Quiz) and **Studio Map** (editable node-and-connector diagram) directly from the Home prompt bar and Explore Topics.
-- **5 Themes:** Midnight, Light Pro, Ocean, Forest, and Sunset — pick one from Home, and it is saved locally.
 - **Expanded Mind Map Export:** PNG and SVG exports now include expanded Level 3 detail cards reliably.
 
 ---

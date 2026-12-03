@@ -292,6 +292,23 @@ export default function HomeView({
                 <circle cx="17.5" cy="17" r="2.3" fill="#52A87A" />
               </svg>
               <span style={styles.wordmark}>Branchwise</span>
+              <span
+                className="mono"
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: 'var(--text-soft)',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 999,
+                  padding: '2px 7px',
+                  marginLeft: 'auto',
+                  whiteSpace: 'nowrap',
+                }}
+                title="Update 1.1 · New themes added: Blueprint, Tokyo Night, Cyberpunk, Amethyst, and Warm Paper"
+              >
+                New Themes
+              </span>
             </div>
 
             <button
@@ -457,7 +474,12 @@ export default function HomeView({
                   aria-expanded={themeMenuOpen}
                   title="Choose workspace theme"
                 >
-                  <span style={{ ...styles.themeSwatchDot, background: currentTheme.swatch }} />
+                  <span
+                    style={{
+                      ...styles.themeSwatchDot,
+                      background: `linear-gradient(135deg, ${currentTheme.swatch} 50%, ${currentTheme.accentSwatch || currentTheme.swatch} 50%)`,
+                    }}
+                  />
                   <Palette size={13} color="var(--muted)" />
                   {!isMobile && <span style={{ fontSize: 12.5, fontWeight: 500 }}>{currentTheme.label}</span>}
                   <ChevronDown
@@ -492,7 +514,12 @@ export default function HomeView({
                             ...(active ? styles.themeOptionActive : {}),
                           }}
                         >
-                          <span style={{ ...styles.themeSwatchDotLg, background: t.swatch }} />
+                          <span
+                            style={{
+                              ...styles.themeSwatchDotLg,
+                              background: `linear-gradient(135deg, ${t.swatch} 50%, ${t.accentSwatch || t.swatch} 50%)`,
+                            }}
+                          />
                           <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                             <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
                               {t.label}
@@ -1251,7 +1278,9 @@ const styles = {
     position: 'absolute',
     top: 'calc(100% + 8px)',
     right: 0,
-    width: 244,
+    width: 252,
+    maxHeight: 360,
+    overflowY: 'auto',
     background: 'var(--surface)',
     border: '1px solid var(--border-strong)',
     borderRadius: 11,
