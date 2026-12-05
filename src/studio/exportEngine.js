@@ -9,6 +9,7 @@ import {
   getVisualFooterSpec,
   normalizeBrandingMode,
 } from './exportBranding.js';
+import { sanitizeColor, sanitizeFontSize, sanitizeNumber } from './sanitizeSvg.js';
 
 function escXml(str) {
   return String(str || '')
@@ -47,16 +48,21 @@ export function computeDiagramBounds(nodes, pad = 48, branding = 'standard') {
 }
 
 function renderNodeToSvg(node, palette) {
-  const { x, y, w, h, shape, label, fill, stroke, textColor, fontSize = 13, metadata } = node;
-  const bg =
-    fill ||
-    (shape === 'container'
+  const { x, y, w, h, shape, label, fill, stroke, textColor, fontSize, metadata } = node;
+  const safeFontSize = sanitizeFontSize(fontSize, 13);
+  const bg = sanitizeColor(
+    fill,
+    shape === 'container'
       ? 'rgba(110,138,230,0.05)'
       : shape === 'sticky'
       ? 'rgba(250,204,21,0.22)'
-      : palette.surface);
-  const border = stroke || (shape === 'container' ? palette.borderStrong : '#6E8AE6');
-  const fg = textColor || palette.text;
+      : palette.surface
+  );
+  const border = sanitizeColor(
+    stroke,
+    shape === 'container' ? palette.borderStrong : '#6E8AE6'
+  );
+  const fg = sanitizeColor(textColor, palette.text);
   const cx = x + w / 2;
   const cy = y + h / 2;
 
@@ -89,14 +95,14 @@ function renderNodeToSvg(node, palette) {
   if ((shape === 'class' || shape === 'er_table') && Array.isArray(metadata?.members || metadata?.columns)) {
     const rows = metadata.members || metadata.columns || [];
     extraText += `<line x1="${x}" y1="${y + 34}" x2="${x + w}" y2="${y + 34}" stroke="${border}" stroke-width="1.5" />`;
-    extraText += `<text x="${cx}" y="${y + 22}" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="${fontSize}" font-weight="700">${escXml(label)}</text>`;
+    extraText += `<text x="${cx}" y="${y + 22}" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="${safeFontSize}" font-weight="700">${escXml(label)}</text>`;
     rows.slice(0, 6).forEach((row, idx) => {
       extraText += `<text x="${x + 10}" y="${y + 54 + idx * 18}" fill="${palette.textSoft}" font-family="JetBrains Mono, monospace" font-size="11">${escXml(row)}</text>`;
     });
   } else if (shape === 'container') {
     extraText = `<text x="${x + 14}" y="${y + 22}" fill="${palette.textSoft}" font-family="Inter, sans-serif" font-size="12" font-weight="700">${escXml(label)}</text>`;
   } else {
-    extraText = `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="${fontSize}" font-weight="600">${escXml(label)}</text>`;
+    extraText = `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="${safeFontSize}" font-weight="600">${escXml(label)}</text>`;
   }
 
   return `<g>${shapeSvg}${extraText}</g>`;
@@ -148,13 +154,14 @@ export function generateDiagramSVG(nodes, edges, options = {}) {
       if (!s || !t) return '';
       const { d, labelX, labelY } = buildEdgePath(s, t, e.routing || 'orthogonal');
       const dash = e.lineStyle === 'dashed' ? 'stroke-dasharray="7 5"' : '';
-      const stroke = e.stroke || palette.edge;
+      const stroke = sanitizeColor(e.stroke, palette.edge);
+      const strokeWidth = sanitizeNumber(e.strokeWidth, 2, 0.5, 10);
       const markerEnd = e.arrowEnd !== 'none' ? 'marker-end="url(#bw-arrow)"' : '';
       const markerStart = e.arrowStart === 'arrow' ? 'marker-start="url(#bw-arrow-start)"' : '';
       const lbl = e.label
         ? `<g><rect x="${labelX - e.label.length * 3.6 - 6}" y="${labelY - 10}" width="${e.label.length * 7.2 + 12}" height="20" rx="5" fill="${palette.surface}" stroke="${palette.borderStrong}" stroke-width="1" /><text x="${labelX}" y="${labelY + 4}" text-anchor="middle" fill="${palette.text}" font-family="Inter, sans-serif" font-size="11">${escXml(e.label)}</text></g>`
         : '';
-      return `<g><path d="${d}" fill="none" stroke="${stroke}" stroke-width="${e.strokeWidth || 2}" ${dash} ${markerEnd} ${markerStart} />${lbl}</g>`;
+      return `<g><path d="${d}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" ${dash} ${markerEnd} ${markerStart} />${lbl}</g>`;
     })
     .join('\n');
 
@@ -272,6 +279,7 @@ export function buildDiagramPDFHtml(nodes, edges, options = {}) {
   return `<!DOCTYPE html>
 <html>
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;">
   <title>${escXml(title)}</title>
   <style>
     @page { size: auto; margin: 12mm; }

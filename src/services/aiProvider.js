@@ -35,7 +35,11 @@ export function loadSettings() {
 }
 
 export function saveSettings(settings) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage blocked or full: settings apply for this session only.
+  }
 }
 
 function isLiveApiConfigured(settings) {

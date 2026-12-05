@@ -587,3 +587,41 @@ export function parseBackupJSON(rawText) {
   }
   throw new Error('Unrecognized Branchwise JSON format.');
 }
+
+// mergeBackupDocuments — merge an imported backup into the current documents.
+// Rules:
+//   - A backup document with an id that does not exist here is ADDED.
+//   - A backup document whose updatedAt is NEWER than the current one REPLACES it.
+//   - A backup document whose updatedAt is older than, or equal to, the current
+//     one is SKIPPED (the version here is kept).
+//   - Existing list order is preserved; replaced documents stay in place and
+//     genuinely new documents are prepended.
+//   - If the backup itself contains the same id twice, the last one wins.
+export function mergeBackupDocuments(currentDocs, importedDocs) {
+  const importedById = new Map();
+  for (const doc of importedDocs) {
+    if (doc && doc.id) importedById.set(doc.id, doc);
+  }
+
+  const added = [];
+  const updated = [];
+  const skipped = [];
+
+  const merged = currentDocs.map((doc) => {
+    const incoming = importedById.get(doc.id);
+    if (!incoming) return doc;
+    importedById.delete(doc.id);
+    if ((incoming.updatedAt || 0) > (doc.updatedAt || 0)) {
+      updated.push(incoming);
+      return incoming;
+    }
+    skipped.push(incoming);
+    return doc;
+  });
+
+  for (const doc of importedById.values()) {
+    added.push(doc);
+  }
+
+  return { merged: [...added, ...merged], added, updated, skipped };
+}

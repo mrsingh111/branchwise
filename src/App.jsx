@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AlertTriangle, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Info, Loader2, X } from 'lucide-react';
 import { SAMPLE_MIND_MAP } from './data/presets';
 import { normalizeTheme } from './data/themes';
+import ErrorBoundary from './components/ErrorBoundary';
+import { safeGetItem, safeSetItem } from './storage/safeStorage';
 import { generateDiagramWithAI, generateMindMap, loadSettings, saveSettings, normalizeAiDiagram } from './services/aiProvider';
 import { autoLayoutNodes } from './mermaid/mermaidEngine';
 import HomeView from './components/HomeView';
@@ -16,6 +18,7 @@ import {
   deleteDocumentFromDB,
   exportDocumentsBackupJSON,
   loadDocumentsFromDB,
+  mergeBackupDocuments,
   parseBackupJSON,
   saveDocumentToDB,
 } from './storage/db';
@@ -38,7 +41,7 @@ function loadMaps() {
 export default function App() {
   const [maps, setMaps] = useState(loadMaps);
   const [settings, setSettings] = useState(loadSettings);
-  const [theme, setTheme] = useState(() => normalizeTheme(localStorage.getItem(THEME_KEY)));
+  const [theme, setTheme] = useState(() => normalizeTheme(safeGetItem(THEME_KEY)));
   const [view, setView] = useState('home'); // 'home' | 'map' | 'chat'
   const [activeMapId, setActiveMapId] = useState(null);
   const [chatSeed, setChatSeed] = useState('');
@@ -48,6 +51,7 @@ export default function App() {
   const [settingsNotice, setSettingsNotice] = useState('');
   const [saveStatus, setSaveStatus] = useState('saved');
   const [storageNotice, setStorageNotice] = useState('');
+  const [infoNotice, setInfoNotice] = useState('');
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   // Tracks the updateAt stamp last persisted for each document, so autosave only
@@ -107,7 +111,7 @@ export default function App() {
   }, [maps, hydrated]);
 
   useEffect(() => {
-    localStorage.setItem(THEME_KEY, theme);
+    safeSetItem(THEME_KEY, theme);
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
@@ -192,13 +196,40 @@ export default function App() {
     try {
       const text = await file.text();
       const imported = parseBackupJSON(text);
-      if (imported.length > 0) {
-        setMaps((prev) => {
-          const existingIds = new Set(prev.map((p) => p.id));
-          const merged = [...imported.filter((d) => !existingIds.has(d.id)), ...prev];
-          return merged;
-        });
+      if (imported.length === 0) {
+        setInfoNotice('That backup contains no documents — nothing was imported.');
+        return;
       }
+
+      const { merged, added, updated, skipped } = mergeBackupDocuments(maps, imported);
+      if (added.length === 0 && updated.length === 0) {
+        setInfoNotice(
+          `Backup already up to date — ${skipped.length} document(s) in the backup are the same age or older than the ones here. Nothing changed.`
+        );
+        return;
+      }
+
+      const summaryLines = [
+        added.length ? `${added.length} new document(s) will be added` : '',
+        updated.length
+          ? `${updated.length} document(s) will be replaced with the newer backup version`
+          : '',
+        skipped.length
+          ? `${skipped.length} document(s) will be skipped (already newer here)`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const confirmed = window.confirm(
+        `Import backup?\n\n${summaryLines}\n\nReplaced documents keep their newer backup content. This cannot be undone — export a backup first if you are unsure.`
+      );
+      if (!confirmed) return;
+
+      setMaps(merged);
+      setInfoNotice(
+        `Backup imported: ${added.length} added, ${updated.length} updated, ${skipped.length} skipped.`
+      );
     } catch (err) {
       reportStorageFailure(`Backup import failed: ${err.message}`);
     }
@@ -270,17 +301,24 @@ export default function App() {
       )}
 
       {view === 'studio' && activeMap && activeMap.docType === 'diagram' && (
-        <StudioEditor
-          doc={activeMap}
-          theme={theme}
-          saveStatus={saveStatus}
-          onToggleTheme={toggleTheme}
-          onUpdateDoc={handleUpdateMap}
-          onBack={() => setView('home')}
-          onOpenTemplates={() => setTemplatesOpen(true)}
-          settings={settings}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+        <ErrorBoundary
+          key={activeMapId}
+          title="The diagram editor crashed"
+          resetLabel="Back to Home"
+          onReset={() => setView('home')}
+        >
+          <StudioEditor
+            doc={activeMap}
+            theme={theme}
+            saveStatus={saveStatus}
+            onToggleTheme={toggleTheme}
+            onUpdateDoc={handleUpdateMap}
+            onBack={() => setView('home')}
+            onOpenTemplates={() => setTemplatesOpen(true)}
+            settings={settings}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </ErrorBoundary>
       )}
 
       {view === 'chat' && (
@@ -303,6 +341,21 @@ export default function App() {
             onClick={() => setStorageNotice('')}
             style={storageNoticeStyles.close}
             aria-label="Dismiss storage warning"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {infoNotice && (
+        <div role="status" style={infoNoticeStyles.wrap}>
+          <Info size={16} color="#7AA2F7" style={{ flexShrink: 0, marginTop: 1 }} />
+          <span style={storageNoticeStyles.text}>{infoNotice}</span>
+          <button
+            type="button"
+            onClick={() => setInfoNotice('')}
+            style={storageNoticeStyles.close}
+            aria-label="Dismiss notice"
           >
             <X size={14} />
           </button>
@@ -381,6 +434,28 @@ const storageNoticeStyles = {
     padding: 2,
     display: 'flex',
     flexShrink: 0,
+  },
+};
+
+const infoNoticeStyles = {
+  wrap: {
+    position: 'fixed',
+    left: '50%',
+    bottom: 20,
+    transform: 'translateX(-50%)',
+    zIndex: 200,
+    width: 'min(560px, calc(100vw - 32px))',
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: '12px 14px',
+    background: 'var(--surface)',
+    color: 'var(--text)',
+    border: '1px solid rgba(122, 162, 247, 0.55)',
+    borderRadius: 10,
+    boxShadow: '0 10px 28px var(--shadow)',
+    fontSize: 13,
+    lineHeight: 1.45,
   },
 };
 
