@@ -23,6 +23,12 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 - **3-Level Interactive Knowledge Maps:** Radial, Tree, and Org layouts with automatic overlap resolution, inline editing, Recall blur mode, Mastery tracking, Cross-Node Synthesis, Map-Aware Q&A, Retention Quizzes (available for **Mind Maps** only, not Studio diagrams or templates), and Reasoning Chat.
 - **Bring Your Own Key (11 Providers + Demo Mode):** Supports OpenRouter, Groq, OpenAI, OpenCode Zen, DeepSeek, Together AI, Mistral, xAI Grok, Google Gemini, Ollama, and LM Studio, plus offline Demo mode.
 
+### Update 1.2 — Free P2P Live Collaboration & Security Hardening
+- **Live Collaboration Rooms (`Yjs` + WebRTC + `BroadcastChannel`):** Click **Live** in Studio to start a **$0 backend** room, share a `?room=<code>` invite link, see online peers, watch live remote cursors, and edit nodes/connectors together in real time.
+- **Security & Reliability Fixes:** Added SVG/PDF attribute sanitization (`sanitizeSvg.js`), React `ErrorBoundary` + guarded `localStorage` (`safeStorage.js`), `updatedAt`-aware backup merge with confirmation, and remote peer payload sanitization.
+
+![Live Collaboration Room](docs/screenshots/live-collaboration.png)
+
 ### Update 1.1 — New Themes Added
 - **10 Themes with Dual-Color Swatches:** Keeps Midnight and Light Pro unchanged, plus Ocean, Forest, Sunset, and 5 new advanced themes (**Blueprint**, **Tokyo Night**, **Cyberpunk**, **Amethyst**, **Warm Paper**) — pick one from Home, and it is saved locally.
 - **Redesigned Workspace Dashboard:** Added a left workspace navigation rail (`All Files`, `Studio Diagrams`, `Mind Maps`, `Templates`, `Workflow Demo`, `Backup / Restore`), a compact AI command bar, 1-click starter pills, and a responsive visual thumbnail card grid with live SVG previews, `Recent` / `A–Z` sorting, and instant search filtering.
@@ -52,9 +58,9 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 | :---: | :---: |
 | ![Template Gallery](docs/screenshots/template-gallery.png) | ![Export Modal](docs/screenshots/export-modal.png) |
 
-| Exported Diagram Sample (PNG/SVG) |
-| :---: |
-| ![Exported Diagram Sample](docs/screenshots/exported-diagram-sample.png) |
+| Exported Diagram Sample (PNG/SVG) | Live Collaboration Room (WebRTC + Yjs) |
+| :---: | :---: |
+| ![Exported Diagram Sample](docs/screenshots/exported-diagram-sample.png) | ![Live Collaboration Room](docs/screenshots/live-collaboration.png) |
 
 | Mobile View (`390×844`) | AI API Configuration |
 | :---: | :---: |
