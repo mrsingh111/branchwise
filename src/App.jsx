@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, Info, Loader2, X } from 'lucide-react';
 import { SAMPLE_MIND_MAP } from './data/presets';
 import { normalizeTheme } from './data/themes';
+import { extractRoomId } from './collab/liveRoom';
 import ErrorBoundary from './components/ErrorBoundary';
 import { safeGetItem, safeSetItem } from './storage/safeStorage';
 import { generateDiagramWithAI, generateMindMap, loadSettings, saveSettings, normalizeAiDiagram } from './services/aiProvider';
@@ -54,6 +55,13 @@ export default function App() {
   const [infoNotice, setInfoNotice] = useState('');
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [pendingRoomId, setPendingRoomId] = useState(() => {
+    try {
+      return extractRoomId(new URLSearchParams(window.location.search).get('room'));
+    } catch {
+      return '';
+    }
+  });
   // Tracks the updateAt stamp last persisted for each document, so autosave only
   // writes the documents that actually changed instead of rewriting the whole store.
   const savedStampsRef = useRef(new Map());
@@ -71,7 +79,24 @@ export default function App() {
     let mounted = true;
     loadDocumentsFromDB([SAMPLE_MIND_MAP])
       .then((loaded) => {
-        if (mounted && loaded.length > 0) {
+        if (!mounted) return;
+        let nextDocs = loaded.length > 0 ? loaded : [SAMPLE_MIND_MAP];
+        const roomFromUrl = extractRoomId(new URLSearchParams(window.location.search).get('room'));
+        if (roomFromUrl) {
+          const roomDocId = `room_${roomFromUrl}`;
+          let roomDoc = nextDocs.find((d) => d.id === roomDocId && d.docType === 'diagram');
+          if (!roomDoc) {
+            roomDoc = createDiagramDocument('Live Room Diagram', { id: roomDocId });
+            nextDocs = [roomDoc, ...nextDocs];
+          }
+          setMaps(nextDocs);
+          nextDocs.forEach((doc) => savedStampsRef.current.set(doc.id, stampOf(doc)));
+          setActiveMapId(roomDoc.id);
+          setPendingRoomId(roomFromUrl);
+          setView('studio');
+          return;
+        }
+        if (loaded.length > 0) {
           setMaps(loaded);
           loaded.forEach((doc) => savedStampsRef.current.set(doc.id, stampOf(doc)));
         }
@@ -311,9 +336,18 @@ export default function App() {
             doc={activeMap}
             theme={theme}
             saveStatus={saveStatus}
+            initialRoomId={pendingRoomId}
             onToggleTheme={toggleTheme}
             onUpdateDoc={handleUpdateMap}
-            onBack={() => setView('home')}
+            onBack={() => {
+              setPendingRoomId('');
+              if (window.location.search.includes('room=')) {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('room');
+                window.history.replaceState({}, '', url.toString());
+              }
+              setView('home');
+            }}
             onOpenTemplates={() => setTemplatesOpen(true)}
             settings={settings}
             onOpenSettings={() => setSettingsOpen(true)}

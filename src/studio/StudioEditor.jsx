@@ -49,7 +49,15 @@ import {
   Link2,
   X,
   HelpCircle,
+  Users,
+  Radio,
+  Check,
 } from 'lucide-react';
+import {
+  createLiveRoomSession,
+  extractRoomId,
+  generateRoomId,
+} from '../collab/liveRoom';
 import {
   executeOfflineWorkflow,
   createWorkflowDemoPreset,
@@ -200,6 +208,7 @@ export default function StudioEditor({
   doc,
   theme,
   saveStatus,
+  initialRoomId = '',
   onToggleTheme,
   onUpdateDoc,
   onBack,
@@ -223,6 +232,88 @@ export default function StudioEditor({
 
   const [tool, setTool] = useState('select'); // 'select' | 'pan' | 'connect'
   const [connectSourceId, setConnectSourceId] = useState(null);
+
+  // Live WebRTC + BroadcastChannel multiplayer room state
+  const [liveModalOpen, setLiveModalOpen] = useState(false);
+  const [liveRoomId, setLiveRoomId] = useState('');
+  const [liveJoinInput, setLiveJoinInput] = useState('');
+  const [livePeers, setLivePeers] = useState([]);
+  const [liveName, setLiveName] = useState('');
+  const [liveLinkCopied, setLiveLinkCopied] = useState(false);
+  const liveSessionRef = useRef(null);
+  const liveNameRef = useRef(liveName);
+  liveNameRef.current = liveName;
+  const suppressLocalSyncRef = useRef(false);
+  const latestGraphRef = useRef({ title: doc.title, nodes, edges });
+  latestGraphRef.current = { title: doc.title, nodes, edges };
+
+  const leaveLiveRoom = useCallback(() => {
+    liveSessionRef.current?.destroy();
+    liveSessionRef.current = null;
+    setLiveRoomId('');
+    setLivePeers([]);
+    if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, []);
+
+  const joinLiveRoomById = useCallback(
+    (rawId) => {
+      const cleanId = extractRoomId(rawId);
+      if (!cleanId) return;
+      liveSessionRef.current?.destroy();
+      const session = createLiveRoomSession(cleanId, latestGraphRef.current, {
+        name: liveNameRef.current || undefined,
+        onPeersChange: (nextPeers) => setLivePeers(nextPeers),
+        onRemoteGraph: (remote) => {
+          suppressLocalSyncRef.current = true;
+          onUpdateDoc((prev) => {
+            let updated = updateActiveBranch(prev, {
+              nodes: remote.nodes || [],
+              edges: remote.edges || [],
+            });
+            if (typeof remote.title === 'string' && remote.title && remote.title !== updated.title) {
+              updated = { ...updated, title: remote.title };
+            }
+            return updated;
+          });
+          setTimeout(() => {
+            suppressLocalSyncRef.current = false;
+          }, 0);
+        },
+      });
+      liveSessionRef.current = session;
+      setLiveRoomId(session.roomId);
+      setLiveName(session.getSelfName());
+      setLivePeers([]);
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', session.roomId);
+        window.history.replaceState({}, '', url.toString());
+      }
+    },
+    [onUpdateDoc]
+  );
+
+  useEffect(() => {
+    if (initialRoomId && !liveSessionRef.current) {
+      joinLiveRoomById(initialRoomId);
+    }
+  }, [initialRoomId, joinLiveRoomById]);
+
+  useEffect(() => {
+    return () => {
+      liveSessionRef.current?.destroy();
+      liveSessionRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!liveSessionRef.current || suppressLocalSyncRef.current) return;
+    liveSessionRef.current.pushLocalGraph({ title: doc.title, nodes, edges });
+  }, [doc.title, nodes, edges]);
   const [selectedNodeIds, setSelectedNodeIds] = useState([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState(null);
   const [viewport, setViewport] = useState(() => activeBranch?.viewport || { x: 80, y: 80, zoom: 1 });
@@ -761,6 +852,10 @@ export default function StudioEditor({
   };
 
   const handleCanvasPointerMove = (e) => {
+    if (liveSessionRef.current) {
+      const cursorPt = screenToCanvas(e.clientX, e.clientY);
+      liveSessionRef.current.sendCursor(cursorPt.x, cursorPt.y);
+    }
     const act = interactionRef.current;
     if (!act) return;
 
@@ -1235,6 +1330,20 @@ export default function StudioEditor({
           </button>
           <button onClick={() => setExportOpen(true)} style={styles.exportBtn} title="Export PNG, SVG, PDF, JSON, Mermaid">
             <Download size={14} /> Export
+          </button>
+          <button
+            type="button"
+            onClick={() => setLiveModalOpen(true)}
+            style={{
+              ...styles.topTextBtn,
+              background: liveRoomId ? 'rgba(82,168,122,0.18)' : 'var(--surface-2)',
+              borderColor: liveRoomId ? '#52A87A' : 'var(--border)',
+              color: liveRoomId ? '#52A87A' : 'var(--text)',
+            }}
+            title={liveRoomId ? `Live room ${liveRoomId} (${livePeers.length + 1} online)` : 'Start or join a free Live WebRTC Room'}
+          >
+            <Radio size={14} />
+            <span>{liveRoomId ? `Live · ${livePeers.length + 1}` : 'Live'}</span>
           </button>
           <button onClick={() => setLeftOpen((o) => !o)} style={styles.topBtn} title="Toggle Left Sidebar">
             <PanelLeft size={15} />
@@ -1886,6 +1995,49 @@ export default function StudioEditor({
                   pointerEvents: 'none',
                 }}
               />
+            )}
+
+            {/* Remote Live Cursors */}
+            {livePeers.map((peer) =>
+              typeof peer.x === 'number' && typeof peer.y === 'number' ? (
+                <div
+                  key={peer.id}
+                  style={{
+                    position: 'absolute',
+                    left: peer.x,
+                    top: peer.y,
+                    pointerEvents: 'none',
+                    zIndex: 45,
+                    transform: 'translate(-2px, -2px)',
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ display: 'block' }}>
+                    <path
+                      d="M2 2L6.5 14L8.6 8.6L14 6.5L2 2Z"
+                      fill={peer.color || '#6E8AE6'}
+                      stroke="#0F1115"
+                      strokeWidth="1.2"
+                    />
+                  </svg>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      marginLeft: 12,
+                      marginTop: -2,
+                      padding: '2px 7px',
+                      borderRadius: 999,
+                      background: peer.color || '#6E8AE6',
+                      color: '#0F1115',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
+                    }}
+                  >
+                    {peer.name}
+                  </span>
+                </div>
+              ) : null
             )}
           </div>
 
@@ -2710,6 +2862,203 @@ export default function StudioEditor({
         onSaveSnapshot={(label) => onUpdateDoc((prev) => createBranchSnapshot(prev, label, false))}
         onRestoreSnapshot={(verId) => onUpdateDoc((prev) => restoreBranchSnapshot(prev, verId))}
       />
+
+      {/* LIVE WEBRTC ROOM MODAL */}
+      {liveModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 130,
+            padding: 16,
+          }}
+          onClick={() => setLiveModalOpen(false)}
+        >
+          <div
+            style={{
+              width: 'min(420px, 100%)',
+              background: 'var(--surface)',
+              border: '1px solid var(--border-strong)',
+              borderRadius: 12,
+              padding: 20,
+              boxShadow: '0 16px 40px var(--shadow)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 15 }}>
+                <Users size={16} color="#52A87A" />
+                Live Collaboration Room (Free P2P)
+              </span>
+              <button onClick={() => setLiveModalOpen(false)} style={styles.miniBtn} aria-label="Close Live modal">
+                <X size={15} />
+              </button>
+            </div>
+
+            {liveRoomId ? (
+              <>
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <div>
+                    <div className="mono" style={{ fontSize: 10, color: 'var(--muted)' }}>ROOM CODE</div>
+                    <div className="mono" style={{ fontSize: 15, fontWeight: 700, color: '#52A87A' }}>{liveRoomId}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shareUrl = `${window.location.origin}${window.location.pathname}?room=${liveRoomId}`;
+                      navigator.clipboard?.writeText(shareUrl).catch(() => {});
+                      setLiveLinkCopied(true);
+                      setTimeout(() => setLiveLinkCopied(false), 1800);
+                    }}
+                    style={{ ...styles.exportBtn, padding: '7px 12px' }}
+                  >
+                    {liveLinkCopied ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{liveLinkCopied ? 'Copied Link!' : 'Copy Invite Link'}</span>
+                  </button>
+                </div>
+
+                <div>
+                  <div className="mono" style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 6 }}>
+                    YOUR DISPLAY NAME
+                  </div>
+                  <input
+                    value={liveName}
+                    onChange={(e) => {
+                      setLiveName(e.target.value);
+                      liveSessionRef.current?.setSelfName(e.target.value);
+                    }}
+                    style={styles.propInput}
+                    placeholder="Your name..."
+                  />
+                </div>
+
+                <div>
+                  <div className="mono" style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 6 }}>
+                    ONLINE IN ROOM ({livePeers.length + 1})
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--border)',
+                        fontSize: 12,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: liveSessionRef.current?.selfColor || '#52A87A',
+                        }}
+                      />
+                      {liveName || 'You'} (you)
+                    </span>
+                    {livePeers.map((peer) => (
+                      <span
+                        key={peer.id}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '4px 10px',
+                          borderRadius: 999,
+                          background: 'var(--surface-2)',
+                          border: '1px solid var(--border)',
+                          fontSize: 12,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: peer.color || '#6E8AE6',
+                          }}
+                        />
+                        {peer.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    leaveLiveRoom();
+                    setLiveModalOpen(false);
+                  }}
+                  style={{
+                    ...styles.topTextBtn,
+                    justifyContent: 'center',
+                    borderColor: 'rgba(224,108,117,0.45)',
+                    color: '#E06C75',
+                  }}
+                >
+                  Leave Room
+                </button>
+              </>
+            ) : (
+              <>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--text-soft)', lineHeight: 1.5 }}>
+                  Collaborate in real time with <strong>$0 backend</strong> using WebRTC + Yjs. Share a room link so teammates can edit nodes, connectors, and see live cursors together.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => joinLiveRoomById(generateRoomId())}
+                  style={{ ...styles.exportBtn, justifyContent: 'center', padding: '10px 14px' }}
+                >
+                  <Radio size={14} />
+                  <span>Start New Live Room</span>
+                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    value={liveJoinInput}
+                    onChange={(e) => setLiveJoinInput(e.target.value)}
+                    placeholder="Paste room code or ?room= link..."
+                    style={{ ...styles.propInput, flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (extractRoomId(liveJoinInput)) {
+                        joinLiveRoomById(liveJoinInput);
+                        setLiveJoinInput('');
+                      }
+                    }}
+                    style={styles.topTextBtn}
+                  >
+                    Join
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* AI ASSISTANT PANEL */}
       {aiOpen && (
