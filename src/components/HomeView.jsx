@@ -23,6 +23,7 @@ import {
   GitBranch,
   Network,
   Clock,
+  Star,
 } from 'lucide-react';
 import { BRANCH_COLORS, TRENDING_TOPICS } from '../data/presets';
 import { THEMES } from '../data/themes';
@@ -539,16 +540,17 @@ export default function HomeView({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setSupportOpen(true)}
+            <a
+              href="https://github.com/mrsingh111/branchwise"
+              target="_blank"
+              rel="noopener noreferrer"
               className="ml-btn"
-              style={styles.topSupportBtn}
-              title="Support Sewak Singh"
+              style={{ ...styles.topSupportBtn, textDecoration: 'none' }}
+              title="Star Branchwise on GitHub"
             >
-              <Heart size={13} color="#E06C52" />
-              {!isMobile && <span>Support</span>}
-            </button>
+              <Star size={13} color="#D49B38" />
+              {!isMobile && <span>Star</span>}
+            </a>
 
             <button
               onClick={onOpenSettings}
