@@ -577,16 +577,17 @@ export default function HomeView({
 
         {/* MAIN SCROLL AREA */}
         <main style={styles.main}>
-          {/* COMPACT AI COMMAND BAR */}
+          {/* EDITORIAL COMMAND STUDIO */}
           <section style={styles.heroCard}>
             <div style={styles.heroHeaderRow}>
               <div>
                 <h1 style={styles.heading}>
-                  Think visually.{' '}
-                  <span className="serif" style={styles.headingItalic}>
-                    Build faster.
-                  </span>
+                  <span style={{ color: 'var(--text)' }}>Sketch any system.</span>{' '}
+                  <span style={{ color: 'var(--muted)' }}>Ship the diagram.</span>
                 </h1>
+                <p style={styles.heroSub}>
+                  Flowcharts, architecture diagrams, and 3-level mind maps — local-first, offline, and free.
+                </p>
               </div>
 
               <div style={styles.modeSwitch} role="group" aria-label="Workspace mode">
@@ -695,25 +696,37 @@ export default function HomeView({
               )}
             </form>
 
-            {/* 1-CLICK STARTER ACTIONS */}
-            <div style={styles.starterStrip}>
+            {/* 3-COLUMN HAIRLINE STARTER BAND */}
+            <div style={styles.starterGrid}>
               <button
                 type="button"
                 onClick={() => onCreateDiagram && onCreateDiagram('Untitled Diagram')}
                 className="ml-row"
-                style={styles.starterPill}
+                style={styles.starterCell}
               >
-                <Plus size={13} color="#6E8AE6" />
-                <span>Blank Canvas</span>
+                <div style={styles.starterCellTop}>
+                  <span className="mono" style={styles.starterNum}>01</span>
+                  <span style={{ ...styles.starterIconBox, borderColor: 'rgba(110,138,230,0.4)' }}>
+                    <Plus size={14} color="#6E8AE6" />
+                  </span>
+                </div>
+                <div style={styles.starterCellTitle}>Blank Canvas</div>
+                <div style={styles.starterCellDesc}>Start a fresh Studio diagram with shapes, connectors & live P2P rooms.</div>
               </button>
               <button
                 type="button"
                 onClick={() => onOpenTemplates && onOpenTemplates()}
                 className="ml-row"
-                style={styles.starterPill}
+                style={styles.starterCell}
               >
-                <LayoutTemplate size={13} color="#52A87A" />
-                <span>Templates</span>
+                <div style={styles.starterCellTop}>
+                  <span className="mono" style={styles.starterNum}>02</span>
+                  <span style={{ ...styles.starterIconBox, borderColor: 'rgba(82,168,122,0.4)' }}>
+                    <LayoutTemplate size={14} color="#52A87A" />
+                  </span>
+                </div>
+                <div style={styles.starterCellTitle}>{BUILTIN_TEMPLATES.length} Templates</div>
+                <div style={styles.starterCellDesc}>Architecture, flowcharts, UML, ER & cloud blueprints ready to edit.</div>
               </button>
               <button
                 type="button"
@@ -723,12 +736,22 @@ export default function HomeView({
                   onCreateDiagram(demo.title, { nodes: demo.nodes, edges: demo.edges });
                 }}
                 className="ml-row"
-                style={styles.starterPill}
+                style={styles.starterCell}
               >
-                <Play size={13} color="#D49B38" />
-                <span>Workflow Demo</span>
+                <div style={styles.starterCellTop}>
+                  <span className="mono" style={styles.starterNum}>03</span>
+                  <span style={{ ...styles.starterIconBox, borderColor: 'rgba(212,155,56,0.4)' }}>
+                    <Play size={14} color="#D49B38" />
+                  </span>
+                </div>
+                <div style={styles.starterCellTitle}>Workflow Demo</div>
+                <div style={styles.starterCellDesc}>Launch an interactive automation flow and run it step by step.</div>
               </button>
-              {!isMobile && <div style={{ width: 1, height: 16, background: 'var(--border)', margin: '0 2px' }} />}
+            </div>
+
+            {/* QUICK TOPICS */}
+            <div style={styles.starterStrip}>
+              <span className="mono" style={{ fontSize: 10.5, color: 'var(--muted)', letterSpacing: 0.6 }}>TRY:</span>
               {TRENDING_TOPICS.slice(0, 3).map((t, idx) => (
                 <button
                   key={idx}
@@ -1360,26 +1383,32 @@ const styles = {
   heroCard: {
     background: 'var(--surface)',
     border: '1px solid var(--border)',
-    borderRadius: 16,
-    padding: '20px 22px',
+    borderRadius: 4,
+    padding: '24px 24px 18px',
     display: 'flex',
     flexDirection: 'column',
-    gap: 14,
-    boxShadow: '0 8px 30px rgba(0, 0, 0, 0.08)',
+    gap: 16,
   },
   heroHeaderRow: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 14,
   },
   heading: {
     margin: 0,
-    fontSize: 'clamp(22px, 2.6vw, 28px)',
-    fontWeight: 600,
-    letterSpacing: -0.6,
+    fontSize: 'clamp(26px, 3.2vw, 38px)',
+    fontWeight: 700,
+    letterSpacing: '-0.045em',
+    lineHeight: 1.06,
     color: 'var(--text)',
+  },
+  heroSub: {
+    margin: '6px 0 0',
+    fontSize: 13.5,
+    color: 'var(--text-soft)',
+    lineHeight: 1.45,
   },
   headingItalic: {
     fontStyle: 'italic',
@@ -1389,23 +1418,23 @@ const styles = {
     display: 'inline-flex',
     background: 'var(--bg)',
     border: '1px solid var(--border)',
-    borderRadius: 8,
-    padding: 3,
+    borderRadius: 4,
+    padding: 2,
     gap: 2,
   },
   modeSwitchBtn: {
     background: 'transparent',
     border: 'none',
     color: 'var(--muted)',
-    borderRadius: 6,
+    borderRadius: 3,
     padding: '5px 11px',
     fontSize: 12,
     fontWeight: 600,
     cursor: 'pointer',
   },
   modeSwitchBtnActive: {
-    background: 'var(--surface-2)',
-    color: 'var(--text)',
+    background: 'var(--accent)',
+    color: 'var(--accent-inv)',
   },
   promptBox: {
     display: 'flex',
@@ -1413,7 +1442,7 @@ const styles = {
     gap: 8,
     background: 'var(--bg)',
     border: '1px solid var(--border-strong)',
-    borderRadius: 10,
+    borderRadius: 4,
     padding: 5,
   },
   promptRow: {
@@ -1476,6 +1505,57 @@ const styles = {
     resize: 'vertical',
     outline: 'none',
     fontFamily: 'inherit',
+  },
+  starterGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+    gap: 1,
+    background: 'var(--border)',
+    border: '1px solid var(--border)',
+  },
+  starterCell: {
+    background: 'var(--bg)',
+    border: 'none',
+    padding: '13px 14px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 5,
+    cursor: 'pointer',
+    textAlign: 'left',
+  },
+  starterCellTop: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 2,
+  },
+  starterNum: {
+    fontSize: 10.5,
+    fontWeight: 600,
+    color: 'var(--muted)',
+    letterSpacing: 0.6,
+  },
+  starterIconBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 3,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    display: 'grid',
+    placeItems: 'center',
+    background: 'var(--surface)',
+  },
+  starterCellTitle: {
+    fontSize: 13.5,
+    fontWeight: 600,
+    color: 'var(--text)',
+  },
+  starterCellDesc: {
+    fontSize: 12,
+    lineHeight: 1.4,
+    color: 'var(--muted)',
   },
   starterStrip: {
     display: 'flex',
@@ -1565,24 +1645,23 @@ const styles = {
   },
   cardsGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(235px, 1fr))',
-    gap: 14,
+    gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))',
+    gap: 1,
+    background: 'var(--border)',
+    border: '1px solid var(--border)',
   },
   docCard: {
     background: 'var(--surface)',
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: 'var(--border)',
-    borderRadius: 14,
+    border: 'none',
+    borderRadius: 0,
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
     cursor: 'pointer',
-    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
-    transition: 'transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease',
+    transition: 'background 0.15s ease',
   },
   docCardFeatured: {
-    borderColor: 'var(--border-strong)',
+    background: 'var(--surface)',
   },
   docThumb: {
     position: 'relative',
