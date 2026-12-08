@@ -236,3 +236,52 @@ export function findNonOverlappingPosition(x, y, w, h, nodes, snapToGrid = false
   }
   return { x: placeX, y: placeY };
 }
+
+export function wrapNodeLabelLines(label, w = 160, h = 64, fontSize = 13, shape = 'rect') {
+  const text = String(label || '').trim();
+  if (!text) return [''];
+  const padX = shape === 'diamond' || shape === 'decision' ? w * 0.42 : shape === 'circle' ? w * 0.28 : 22;
+  const usableW = Math.max(48, w - padX);
+  const maxChars = Math.max(8, Math.floor(usableW / (fontSize * 0.56)));
+  const lineH = fontSize * 1.22;
+  const maxLines = Math.max(1, Math.min(4, Math.floor(Math.max(24, h - 14) / lineH)));
+
+  const words = text.split(/\s+/);
+  const lines = [];
+  let cur = '';
+
+  for (const rawWord of words) {
+    let word = rawWord;
+    if (word.length > maxChars) {
+      if (cur) {
+        lines.push(cur);
+        cur = '';
+      }
+      while (word.length > maxChars && lines.length < maxLines) {
+        lines.push(word.slice(0, maxChars));
+        word = word.slice(maxChars);
+      }
+      if (lines.length >= maxLines) break;
+      cur = word;
+      continue;
+    }
+    const next = cur ? `${cur} ${word}` : word;
+    if (next.length > maxChars && cur) {
+      lines.push(cur);
+      cur = word;
+      if (lines.length >= maxLines) break;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+
+  // If truncated before consuming all words, add ellipsis to last line
+  const joinedLen = lines.join(' ').length;
+  if (lines.length === maxLines && text.length > joinedLen + 1) {
+    const last = lines[maxLines - 1];
+    lines[maxLines - 1] =
+      last.length >= maxChars ? `${last.slice(0, Math.max(1, maxChars - 1))}…` : `${last}…`;
+  }
+  return lines.length ? lines : [''];
+}

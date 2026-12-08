@@ -1,6 +1,6 @@
 // True Vector SVG, High-DPI PNG, PDF Print-Sheet, CSV, JSON, and Mermaid Export Engine
 
-import { buildEdgePath } from './shapeCatalog.js';
+import { buildEdgePath, wrapNodeLabelLines } from './shapeCatalog.js';
 import {
   BRAND_INFO,
   formatCsvClean,
@@ -102,7 +102,13 @@ function renderNodeToSvg(node, palette) {
   } else if (shape === 'container') {
     extraText = `<text x="${x + 14}" y="${y + 22}" fill="${palette.textSoft}" font-family="Inter, sans-serif" font-size="12" font-weight="700">${escXml(label)}</text>`;
   } else {
-    extraText = `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="${safeFontSize}" font-weight="600">${escXml(label)}</text>`;
+    const lines = wrapNodeLabelLines(label, w, h, safeFontSize, shape);
+    const lineH = safeFontSize * 1.22;
+    const startY = cy - ((lines.length - 1) * lineH) / 2 + safeFontSize * 0.35;
+    const tspans = lines
+      .map((line, i) => `<tspan x="${cx}" dy="${i === 0 ? 0 : lineH}">${escXml(line)}</tspan>`)
+      .join('');
+    extraText = `<text x="${cx}" y="${startY}" text-anchor="middle" fill="${fg}" font-family="Inter, sans-serif" font-size="${safeFontSize}" font-weight="600">${tspans}</text>`;
   }
 
   return `<g>${shapeSvg}${extraText}</g>`;

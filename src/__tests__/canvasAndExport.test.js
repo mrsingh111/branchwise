@@ -6,6 +6,7 @@ import {
   distributeSelectedNodes,
   applyGridAutoLayout,
   findNonOverlappingPosition,
+  wrapNodeLabelLines,
 } from '../studio/shapeCatalog.js';
 import { generateDiagramSVG } from '../studio/exportEngine.js';
 import { sanitizeExternalUrl, validateAndNormalizeDiagramJson } from '../studio/importValidation.js';
@@ -111,5 +112,11 @@ describe('Canvas Geometry, Import Validation, URL Sanitization & SVG Export', ()
       pos.y < existing[0].y + existing[0].h &&
       pos.y + 64 > existing[0].y;
     expect(overlaps).toBe(false);
+  });
+
+  it('wraps long node labels cleanly to fit inside node boxes', () => {
+    const lines = wrapNodeLabelLines('First-principles thinking for complex problems', 160, 56, 13, 'start');
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.every((l) => l.length <= 20)).toBe(true);
   });
 });

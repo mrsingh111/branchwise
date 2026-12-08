@@ -73,6 +73,7 @@ import {
   distributeSelectedNodes,
   applyGridAutoLayout,
   findNonOverlappingPosition,
+  wrapNodeLabelLines,
 } from './shapeCatalog';
 import {
   autoLayoutNodes,
@@ -198,9 +199,20 @@ function renderShapeSVG(node, isSelected, conditionalColor, isDark) {
           {label}
         </text>
       ) : (
-        <text x={cx} y={cy + 4} textAnchor="middle" fill={fg} fontSize={fontSize} fontWeight="600">
-          {label}
-        </text>
+        (() => {
+          const lines = wrapNodeLabelLines(label, w, h, fontSize, shape);
+          const lineH = fontSize * 1.22;
+          const startY = cy - ((lines.length - 1) * lineH) / 2 + fontSize * 0.35;
+          return (
+            <text x={cx} y={startY} textAnchor="middle" fill={fg} fontSize={fontSize} fontWeight="600">
+              {lines.map((line, i) => (
+                <tspan key={i} x={cx} dy={i === 0 ? 0 : lineH}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
+          );
+        })()
       )}
     </svg>
   );
