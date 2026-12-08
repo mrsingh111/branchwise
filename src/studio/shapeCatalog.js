@@ -222,3 +222,17 @@ export function applyGridAutoLayout(nodes) {
   });
   return [...containers, ...laid];
 }
+
+export function findNonOverlappingPosition(x, y, w, h, nodes, snapToGrid = false, snapFn = (v) => v) {
+  const rectsOverlap = (a, b) =>
+    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const fits = (px, py) => !nodes.some((n) => rectsOverlap({ x: px, y: py, w, h }, n));
+
+  let placeX = x;
+  let placeY = y;
+  for (let i = 0; i < 40 && !fits(placeX, placeY); i += 1) {
+    placeX = snapFn(x + 24 * (i + 1), snapToGrid);
+    placeY = snapFn(y + 16 * (i + 1), snapToGrid);
+  }
+  return { x: placeX, y: placeY };
+}

@@ -23,7 +23,7 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 - **3-Level Interactive Knowledge Maps:** Radial, Tree, and Org layouts with automatic overlap resolution, inline editing, Recall blur mode, Mastery tracking, Cross-Node Synthesis, Map-Aware Q&A, Retention Quizzes (available for **Mind Maps** only, not Studio diagrams or templates), and Reasoning Chat.
 - **Bring Your Own Key (11 Providers + Demo Mode):** Supports OpenRouter, Groq, OpenAI, OpenCode Zen, DeepSeek, Together AI, Mistral, xAI Grok, Google Gemini, Ollama, and LM Studio, plus offline Demo mode.
 
-### Update 1.2 — Free P2P Live Collaboration & Security Hardening
+### Update 2.0 — Free P2P Live Collaboration, Themes & Security Hardening
 - **Live Collaboration Rooms (`Yjs` + WebRTC + `BroadcastChannel`):** Click **Live** in Studio to start a **$0 backend** room, share a `?room=<code>` invite link, see online peers, watch live remote cursors, and edit nodes/connectors together in real time.
 - **Security & Reliability Fixes:** Added SVG/PDF attribute sanitization (`sanitizeSvg.js`), React `ErrorBoundary` + guarded `localStorage` (`safeStorage.js`), `updatedAt`-aware backup merge with confirmation, and remote peer payload sanitization.
 

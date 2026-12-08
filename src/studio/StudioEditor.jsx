@@ -58,6 +58,7 @@ import {
   extractRoomId,
   generateRoomId,
 } from '../collab/liveRoom';
+import { safeSetItem, safeRemoveItem } from '../storage/safeStorage';
 import {
   executeOfflineWorkflow,
   createWorkflowDemoPreset,
@@ -71,6 +72,7 @@ import {
   alignSelectedNodes,
   distributeSelectedNodes,
   applyGridAutoLayout,
+  findNonOverlappingPosition,
 } from './shapeCatalog';
 import {
   autoLayoutNodes,
@@ -238,20 +240,26 @@ export default function StudioEditor({
   const [liveRoomId, setLiveRoomId] = useState('');
   const [liveJoinInput, setLiveJoinInput] = useState('');
   const [livePeers, setLivePeers] = useState([]);
+  const [liveSignaling, setLiveSignaling] = useState('connecting');
   const [liveName, setLiveName] = useState('');
   const [liveLinkCopied, setLiveLinkCopied] = useState(false);
   const liveSessionRef = useRef(null);
   const liveNameRef = useRef(liveName);
   liveNameRef.current = liveName;
+  const docIdRef = useRef(doc.id);
+  docIdRef.current = doc.id;
   const suppressLocalSyncRef = useRef(false);
   const latestGraphRef = useRef({ title: doc.title, nodes, edges });
   latestGraphRef.current = { title: doc.title, nodes, edges };
 
   const leaveLiveRoom = useCallback(() => {
+    const prevId = liveSessionRef.current?.roomId;
     liveSessionRef.current?.destroy();
     liveSessionRef.current = null;
+    if (prevId) safeRemoveItem(`branchwise_room_doc_${prevId}`);
     setLiveRoomId('');
     setLivePeers([]);
+    setLiveSignaling('connecting');
     if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
       const url = new URL(window.location.href);
       url.searchParams.delete('room');
@@ -264,8 +272,10 @@ export default function StudioEditor({
       const cleanId = extractRoomId(rawId);
       if (!cleanId) return;
       liveSessionRef.current?.destroy();
+      setLiveSignaling('connecting');
       const session = createLiveRoomSession(cleanId, latestGraphRef.current, {
         name: liveNameRef.current || undefined,
+        onSignalingChange: (nextState) => setLiveSignaling(nextState),
         onPeersChange: (nextPeers) => setLivePeers(nextPeers),
         onRemoteGraph: (remote) => {
           suppressLocalSyncRef.current = true;
@@ -285,7 +295,11 @@ export default function StudioEditor({
         },
       });
       liveSessionRef.current = session;
+      if (docIdRef.current) {
+        safeSetItem(`branchwise_room_doc_${session.roomId}`, docIdRef.current);
+      }
       setLiveRoomId(session.roomId);
+      setLiveSignaling(session.getSignalingState());
       setLiveName(session.getSelfName());
       setLivePeers([]);
       if (typeof window !== 'undefined') {
@@ -560,12 +574,15 @@ export default function StudioEditor({
     const rect = canvasRef.current?.getBoundingClientRect();
     const cx = rect ? (rect.width / 2 - viewport.x) / viewport.zoom : 300;
     const cy = rect ? (rect.height / 2 - viewport.y) / viewport.zoom : 250;
-    const x = anchor
+    const baseX = anchor
       ? snapVal(anchor.x + anchor.w + 80, snapToGrid)
       : snapVal(cx - item.w / 2, snapToGrid);
-    const y = anchor
+    const baseY = anchor
       ? snapVal(anchor.y + (anchor.h - item.h) / 2, snapToGrid)
       : snapVal(cy - item.h / 2, snapToGrid);
+    const { x, y } = anchor
+      ? { x: baseX, y: baseY }
+      : findNonOverlappingPosition(baseX, baseY, item.w, item.h, nodes, snapToGrid, snapVal);
 
     const defStyle = getDefaultStyleForShape(item.shape);
     const newNode = {
@@ -2919,6 +2936,25 @@ export default function StudioEditor({
                   <div>
                     <div className="mono" style={{ fontSize: 10, color: 'var(--muted)' }}>ROOM CODE</div>
                     <div className="mono" style={{ fontSize: 15, fontWeight: 700, color: '#52A87A' }}>{liveRoomId}</div>
+                    <div
+                      className="mono"
+                      style={{
+                        fontSize: 10.5,
+                        marginTop: 2,
+                        color:
+                          liveSignaling === 'connected'
+                            ? '#52A87A'
+                            : liveSignaling === 'unreachable'
+                            ? '#E06C75'
+                            : '#D49B38',
+                      }}
+                    >
+                      {liveSignaling === 'connected'
+                        ? `P2P relay connected · ${liveSessionRef.current?.hasTurn ? 'TURN + STUN' : 'Direct STUN'}`
+                        : liveSignaling === 'unreachable'
+                        ? 'Relay unreachable (same-browser sync active)'
+                        : 'Connecting to relays…'}
+                    </div>
                   </div>
                   <button
                     type="button"

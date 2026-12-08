@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { BRANCH_COLORS, TRENDING_TOPICS } from '../data/presets';
 import { THEMES } from '../data/themes';
+import { APP_VERSION } from '../version';
+import { BUILTIN_TEMPLATES, TEMPLATE_CATEGORIES } from '../templates/templates';
 import { createWorkflowDemoPreset } from '../workflow/workflowEngine';
 
 function MiniLatticePreview({ branches, doc, width = 220, height = 112 }) {
@@ -221,7 +223,7 @@ export default function HomeView({
     {
       id: 'act-templates',
       group: 'ACTIONS',
-      label: 'Browse Templates (12 Categories)',
+      label: `Browse Templates (${TEMPLATE_CATEGORIES.filter((c) => c !== 'All').length} Categories)`,
       hint: 'Flowcharts, Architecture, UML',
       action: () => onOpenTemplates && onOpenTemplates(),
     },
@@ -305,9 +307,9 @@ export default function HomeView({
                   marginLeft: 'auto',
                   whiteSpace: 'nowrap',
                 }}
-                title="Branchwise v1.1"
+                title={`Branchwise v${APP_VERSION}`}
               >
-                v1.1
+                v{APP_VERSION}
               </span>
             </div>
 
@@ -358,7 +360,7 @@ export default function HomeView({
             >
               <LayoutTemplate size={14} color="#52A87A" />
               <span style={{ flex: 1, textAlign: 'left' }}>Templates</span>
-              <span className="mono" style={styles.navCount}>12</span>
+              <span className="mono" style={styles.navCount}>{BUILTIN_TEMPLATES.length}</span>
             </button>
             <button
               type="button"

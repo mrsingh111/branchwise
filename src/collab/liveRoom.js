@@ -2,12 +2,31 @@
 // + BroadcastChannel for instant same-browser multi-tab sync.
 
 import * as Y from 'yjs';
-import { joinRoom } from 'trystero';
+import { joinRoom, getRelaySockets } from 'trystero';
 import { sanitizeColor, sanitizeFontSize, sanitizeNumber } from '../studio/sanitizeSvg.js';
 import { sanitizeExternalUrl } from '../studio/importValidation.js';
 
 const APP_ID = 'branchwise-live-v1';
 const PEER_COLORS = ['#6E8AE6', '#52A87A', '#E06C75', '#D49B38', '#C084FC', '#38BDF8', '#FB923C'];
+
+export const NOSTR_RELAYS = [
+  'wss://relay.damus.io',
+  'wss://nos.lol',
+  'wss://relay.nostr.band',
+  'wss://nostr.mom',
+];
+
+export function buildIceConfig(env = typeof import.meta !== 'undefined' ? import.meta.env : {}) {
+  const iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+  if (env?.VITE_TURN_URL) {
+    iceServers.push({
+      urls: env.VITE_TURN_URL,
+      ...(env.VITE_TURN_USER ? { username: env.VITE_TURN_USER } : {}),
+      ...(env.VITE_TURN_PASS ? { credential: env.VITE_TURN_PASS } : {}),
+    });
+  }
+  return { iceServers };
+}
 
 export function generateRoomId() {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -207,6 +226,17 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
   let sendRtcUpdate = null;
   let sendRtcPresence = null;
   let bc = null;
+  let signalingState = 'connecting'; // 'connecting' | 'connected' | 'unreachable'
+  let relayPollTimer = null;
+
+  const updateSignalingState = (next) => {
+    if (destroyed || next === signalingState) return;
+    signalingState = next;
+    options.onSignalingChange?.(next);
+  };
+
+  const iceConfig = options.rtcConfig || buildIceConfig();
+  const hasTurn = Boolean(iceConfig.iceServers?.some((s) => String(s.urls || '').startsWith('turn:')));
 
   const notifyPeers = () => {
     if (destroyed) return;
@@ -289,8 +319,21 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
   }
 
   // 2. WebRTC via Trystero for cross-device internet collaboration
+  const joinFn = options.joinRoomFn || joinRoom;
+  const getSocketsFn = options.getRelaySocketsFn || getRelaySockets;
   try {
-    rtcRoom = joinRoom({ appId: APP_ID }, cleanRoomId);
+    rtcRoom = joinFn(
+      {
+        appId: APP_ID,
+        relayConfig: {
+          urls: options.relayUrls || NOSTR_RELAYS,
+          redundancy: 3,
+          warnOnRelayFailure: true,
+        },
+        rtcConfig: iceConfig,
+      },
+      cleanRoomId
+    );
     const [sendUpdate, getUpdate] = rtcRoom.makeAction('yupdate');
     const [sendPresence, getPresence] = rtcRoom.makeAction('presence');
     sendRtcUpdate = sendUpdate;
@@ -300,6 +343,7 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
     getPresence((data, peerId) => handleIncomingPresence(peerId, data));
 
     rtcRoom.onPeerJoin((peerId) => {
+      updateSignalingState('connected');
       try {
         const full = Array.from(Y.encodeStateAsUpdate(yDoc));
         sendUpdate(full, peerId);
@@ -312,8 +356,33 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
     rtcRoom.onPeerLeave((peerId) => {
       if (peers.delete(peerId)) notifyPeers();
     });
+
+    if (typeof rtcRoom.onError === 'function') {
+      rtcRoom.onError((err) => {
+        if (err?.code === 'relay-failed') {
+          updateSignalingState('unreachable');
+        }
+      });
+    }
+
+    const inspectRelays = () => {
+      if (destroyed) return;
+      try {
+        const sockets = getSocketsFn?.() || {};
+        const values = Object.values(sockets);
+        if (values.some((s) => s && s.readyState === 1)) {
+          updateSignalingState('connected');
+        } else if (values.length > 0 && values.every((s) => s && s.readyState >= 2)) {
+          updateSignalingState('unreachable');
+        }
+      } catch {
+        // Ignore socket inspection errors
+      }
+    };
+    inspectRelays();
+    relayPollTimer = setInterval(inspectRelays, 1500);
   } catch {
-    // WebRTC unavailable (e.g. Node tests or restricted environment) — BroadcastChannel/Yjs still works
+    updateSignalingState('unreachable');
   }
 
   let lastCursorSent = 0;
@@ -344,6 +413,8 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
     roomId: cleanRoomId,
     selfId,
     selfColor,
+    hasTurn,
+    getSignalingState: () => signalingState,
     getSelfName: () => selfName,
     setSelfName: (nextName) => {
       const clean = String(nextName || '').trim().slice(0, 24);
@@ -360,6 +431,7 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      if (relayPollTimer) clearInterval(relayPollTimer);
       try {
         sendRtcPresence?.({ id: selfId, leaving: true });
       } catch {

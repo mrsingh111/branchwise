@@ -83,10 +83,13 @@ export default function App() {
         let nextDocs = loaded.length > 0 ? loaded : [SAMPLE_MIND_MAP];
         const roomFromUrl = extractRoomId(new URLSearchParams(window.location.search).get('room'));
         if (roomFromUrl) {
+          const mappedDocId = safeGetItem(`branchwise_room_doc_${roomFromUrl}`);
           const roomDocId = `room_${roomFromUrl}`;
-          let roomDoc = nextDocs.find((d) => d.id === roomDocId && d.docType === 'diagram');
+          let roomDoc =
+            (mappedDocId && nextDocs.find((d) => d.id === mappedDocId && d.docType === 'diagram')) ||
+            nextDocs.find((d) => d.id === roomDocId && d.docType === 'diagram');
           if (!roomDoc) {
-            roomDoc = createDiagramDocument('Live Room Diagram', { id: roomDocId });
+            roomDoc = createDiagramDocument('Shared Live Diagram', { id: roomDocId });
             nextDocs = [roomDoc, ...nextDocs];
           }
           setMaps(nextDocs);

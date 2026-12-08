@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import * as Y from 'yjs';
 import {
+  NOSTR_RELAYS,
+  buildIceConfig,
   generateRoomId,
   extractRoomId,
   applyGraphToYDoc,
   extractGraphFromYDoc,
+  createLiveRoomSession,
 } from '../collab/liveRoom.js';
 
 describe('Live Room (Yjs CRDT + Room ID helpers)', () => {
@@ -85,5 +88,46 @@ describe('Live Room (Yjs CRDT + Room ID helpers)', () => {
     expect(clean.nodes[0].metadata.link).toBe('');
     expect(clean.edges[0].stroke).toBeUndefined();
     expect(clean.edges[0].strokeWidth).toBe(2);
+  });
+
+  it('uses healthy explicit Nostr relays, optional TURN config, and surfaces relay-failed state', () => {
+    expect(NOSTR_RELAYS.length).toBeGreaterThanOrEqual(3);
+    expect(NOSTR_RELAYS.some((u) => u.includes('no.str.cr'))).toBe(false);
+
+    const stunOnly = buildIceConfig({});
+    expect(stunOnly.iceServers).toHaveLength(1);
+
+    const withTurn = buildIceConfig({
+      VITE_TURN_URL: 'turn:turn.example.com:3478',
+      VITE_TURN_USER: 'u1',
+      VITE_TURN_PASS: 'p1',
+    });
+    expect(withTurn.iceServers).toHaveLength(2);
+    expect(withTurn.iceServers[1].urls).toBe('turn:turn.example.com:3478');
+
+    const states = [];
+    let errHandler = null;
+    const session = createLiveRoomSession(
+      'room1234',
+      { title: 'T', nodes: [], edges: [] },
+      {
+        onSignalingChange: (s) => states.push(s),
+        getRelaySocketsFn: () => ({}),
+        joinRoomFn: () => ({
+          makeAction: () => [() => {}, () => {}],
+          onPeerJoin: () => {},
+          onPeerLeave: () => {},
+          onError: (fn) => {
+            errHandler = fn;
+          },
+          leave: () => {},
+        }),
+      }
+    );
+    expect(session.getSignalingState()).toBe('connecting');
+    errHandler?.({ code: 'relay-failed' });
+    expect(session.getSignalingState()).toBe('unreachable');
+    expect(states).toContain('unreachable');
+    session.destroy();
   });
 });

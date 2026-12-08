@@ -5,6 +5,7 @@ import {
   alignSelectedNodes,
   distributeSelectedNodes,
   applyGridAutoLayout,
+  findNonOverlappingPosition,
 } from '../studio/shapeCatalog.js';
 import { generateDiagramSVG } from '../studio/exportEngine.js';
 import { sanitizeExternalUrl, validateAndNormalizeDiagramJson } from '../studio/importValidation.js';
@@ -99,5 +100,16 @@ describe('Canvas Geometry, Import Validation, URL Sanitization & SVG Export', ()
     const svg = generateDiagramSVG(laid, edges, { theme: 'dark' });
     const pathMatches = svg.match(/<path\b/g) || [];
     expect(pathMatches.length).toBeGreaterThanOrEqual(499);
+  });
+
+  it('places new shapes without overlapping existing nodes', () => {
+    const existing = [{ id: 'n1', x: 220, y: 200, w: 160, h: 64 }];
+    const pos = findNonOverlappingPosition(220, 200, 160, 64, existing);
+    const overlaps =
+      pos.x < existing[0].x + existing[0].w &&
+      pos.x + 160 > existing[0].x &&
+      pos.y < existing[0].y + existing[0].h &&
+      pos.y + 64 > existing[0].y;
+    expect(overlaps).toBe(false);
   });
 });

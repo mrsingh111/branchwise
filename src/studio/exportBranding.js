@@ -1,8 +1,9 @@
 // Centralized Branchwise Export Branding Configuration & Helpers
+import { APP_VERSION } from '../version.js';
 
 export const BRAND_INFO = {
   product: 'Branchwise',
-  version: '2.0.0',
+  version: APP_VERSION,
   website: 'https://mrsingh111.github.io/branchwise/',
   attribution: 'Created with Branchwise',
 };

@@ -98,7 +98,9 @@ export default function TemplateGalleryModal({ open, onClose, onSelectTemplate }
               <Sparkles size={18} color="#6E8AE6" />
               <h2 style={styles.title}>Template Gallery</h2>
             </div>
-            <p style={styles.sub}>12 technical categories — every template opens as a fully editable diagram.</p>
+            <p style={styles.sub}>
+              {TEMPLATE_CATEGORIES.filter((c) => c !== 'All').length} technical categories ({BUILTIN_TEMPLATES.length} templates) — every template opens as a fully editable diagram.
+            </p>
           </div>
           <button onClick={onClose} style={styles.closeBtn} aria-label="Close templates">
             <X size={18} />

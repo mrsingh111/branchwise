@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { APP_VERSION } from '../version.js';
 import {
   BRAND_INFO,
   loadExportBranding,
@@ -125,5 +126,10 @@ describe('Export Branding across PNG, SVG, PDF, Mermaid, JSON, CSV', () => {
     const csv = formatCsvClean(sampleNodes, sampleEdges);
     expect(csv).not.toContain('Branchwise');
     expect(csv).toBe('source,target,label,source_shape,target_shape\nClient,API Gateway,HTTPS,start,service');
+  });
+
+  it('keeps BRAND_INFO.version aligned with APP_VERSION', () => {
+    expect(APP_VERSION).toBe('2.0.0');
+    expect(BRAND_INFO.version).toBe(APP_VERSION);
   });
 });
