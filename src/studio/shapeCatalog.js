@@ -240,11 +240,11 @@ export function findNonOverlappingPosition(x, y, w, h, nodes, snapToGrid = false
 export function wrapNodeLabelLines(label, w = 160, h = 64, fontSize = 13, shape = 'rect') {
   const text = String(label || '').trim();
   if (!text) return [''];
-  const padX = shape === 'diamond' || shape === 'decision' ? w * 0.42 : shape === 'circle' ? w * 0.28 : 22;
+  const padX = shape === 'diamond' || shape === 'decision' ? w * 0.44 : shape === 'circle' ? w * 0.28 : 22;
   const usableW = Math.max(48, w - padX);
   const maxChars = Math.max(8, Math.floor(usableW / (fontSize * 0.56)));
   const lineH = fontSize * 1.22;
-  const maxLines = Math.max(1, Math.min(4, Math.floor(Math.max(24, h - 14) / lineH)));
+  const maxLines = Math.max(1, Math.min(6, Math.floor(Math.max(24, h - 14) / lineH)));
 
   const words = text.split(/\s+/);
   const lines = [];
@@ -284,4 +284,27 @@ export function wrapNodeLabelLines(label, w = 160, h = 64, fontSize = 13, shape 
       last.length >= maxChars ? `${last.slice(0, Math.max(1, maxChars - 1))}…` : `${last}…`;
   }
   return lines.length ? lines : [''];
+}
+
+export function computeNodeSizeForLabel(label, shape = 'rect', curW = 160, curH = 64, fontSize = 13) {
+  const text = String(label || '').trim();
+  if (!text || shape === 'container') return { w: curW, h: curH };
+
+  const isDiamond = shape === 'diamond' || shape === 'decision';
+  const isCircle = shape === 'circle';
+  const maxW = isDiamond ? 320 : 280;
+  const padX = isDiamond ? 76 : isCircle ? 52 : 30;
+  const padY = isDiamond ? 36 : isCircle ? 28 : 20;
+
+  // Grow width smoothly if text wouldn't fit on 2 lines at curW
+  const estimatedOneLineW = Math.ceil(text.length * fontSize * 0.56) + padX;
+  const targetW = Math.min(maxW, Math.max(curW, estimatedOneLineW > curW ? Math.min(maxW, Math.max(curW, Math.ceil(estimatedOneLineW * 0.65))) : curW));
+
+  // Wrap against a large height ceiling first to see how many lines are actually needed
+  const lines = wrapNodeLabelLines(text, targetW, 400, fontSize, shape);
+  const lineH = fontSize * 1.24;
+  const neededH = Math.ceil(lines.length * lineH + padY);
+  const targetH = Math.max(curH, isDiamond ? Math.max(neededH, Math.round(targetW * 0.56)) : neededH);
+
+  return { w: targetW, h: targetH };
 }

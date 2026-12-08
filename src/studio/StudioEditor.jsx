@@ -74,6 +74,7 @@ import {
   applyGridAutoLayout,
   findNonOverlappingPosition,
   wrapNodeLabelLines,
+  computeNodeSizeForLabel,
 } from './shapeCatalog';
 import {
   autoLayoutNodes,
@@ -1881,7 +1882,17 @@ export default function StudioEditor({
                       onChange={(e) => setInlineEdit({ ...inlineEdit, value: e.target.value })}
                       onBlur={() => {
                         commitGraph(
-                          nodes.map((n) => (n.id === node.id ? { ...n, label: inlineEdit.value } : n)),
+                          nodes.map((n) => {
+                            if (n.id !== node.id) return n;
+                            const sized = computeNodeSizeForLabel(
+                              inlineEdit.value,
+                              n.shape,
+                              n.w,
+                              n.h,
+                              n.fontSize || 13
+                            );
+                            return { ...n, label: inlineEdit.value, w: sized.w, h: sized.h };
+                          }),
                           edges
                         );
                         setInlineEdit(null);
@@ -2517,7 +2528,19 @@ export default function StudioEditor({
                         <div style={styles.groupTitle}>Label</div>
                         <input
                           value={selectedNodes[0].label}
-                          onChange={(e) => updateSelectedNodes((n) => ({ ...n, label: e.target.value }))}
+                          onChange={(e) => {
+                            const nextLabel = e.target.value;
+                            updateSelectedNodes((n) => {
+                              const sized = computeNodeSizeForLabel(
+                                nextLabel,
+                                n.shape,
+                                n.w,
+                                n.h,
+                                n.fontSize || 13
+                              );
+                              return { ...n, label: nextLabel, w: sized.w, h: sized.h };
+                            });
+                          }}
                           style={styles.propInput}
                         />
                       </div>

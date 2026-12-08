@@ -7,6 +7,7 @@ import {
   applyGridAutoLayout,
   findNonOverlappingPosition,
   wrapNodeLabelLines,
+  computeNodeSizeForLabel,
 } from '../studio/shapeCatalog.js';
 import { generateDiagramSVG } from '../studio/exportEngine.js';
 import { sanitizeExternalUrl, validateAndNormalizeDiagramJson } from '../studio/importValidation.js';
@@ -114,9 +115,16 @@ describe('Canvas Geometry, Import Validation, URL Sanitization & SVG Export', ()
     expect(overlaps).toBe(false);
   });
 
-  it('wraps long node labels cleanly to fit inside node boxes', () => {
-    const lines = wrapNodeLabelLines('First-principles thinking for complex problems', 160, 56, 13, 'start');
+  it('wraps long node labels cleanly and grows box dimensions to avoid truncation', () => {
+    const label = 'First-principles thinking for complex problems';
+    const lines = wrapNodeLabelLines(label, 160, 56, 13, 'start');
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.every((l) => l.length <= 20)).toBe(true);
+
+    const sized = computeNodeSizeForLabel(label, 'start', 140, 52, 13);
+    expect(sized.w).toBeGreaterThan(140);
+    expect(sized.h).toBeGreaterThanOrEqual(52);
+    const fittedLines = wrapNodeLabelLines(label, sized.w, sized.h, 13, 'start');
+    expect(fittedLines.join(' ')).not.toContain('…');
   });
 });

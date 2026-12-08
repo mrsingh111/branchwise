@@ -10,10 +10,10 @@ const APP_ID = 'branchwise-live-v1';
 const PEER_COLORS = ['#6E8AE6', '#52A87A', '#E06C75', '#D49B38', '#C084FC', '#38BDF8', '#FB923C'];
 
 export const NOSTR_RELAYS = [
-  'wss://relay.damus.io',
   'wss://nos.lol',
-  'wss://relay.nostr.band',
   'wss://nostr.mom',
+  'wss://relay.primal.net',
+  'wss://relay.snort.social',
 ];
 
 export function buildIceConfig(env = typeof import.meta !== 'undefined' ? import.meta.env : {}) {
@@ -220,7 +220,8 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
     applyGraphToYDoc(yDoc, initialGraph, 'init');
   }
 
-  const peers = new Map(); // id -> { id, name, color, x, y, lastSeen }
+  const peers = new Map(); // stable user id (data.id || peerKey) -> { id, name, color, x, y, lastSeen }
+  const rtcPeerToStableId = new Map(); // trystero peerId -> stable user id
   let destroyed = false;
   let rtcRoom = null;
   let sendRtcUpdate = null;
@@ -228,6 +229,7 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
   let bc = null;
   let signalingState = 'connecting'; // 'connecting' | 'connected' | 'unreachable'
   let relayPollTimer = null;
+  let presenceTimer = null;
 
   const updateSignalingState = (next) => {
     if (destroyed || next === signalingState) return;
@@ -276,13 +278,16 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
 
   const handleIncomingPresence = (peerKey, data) => {
     if (destroyed || !data || data.id === selfId) return;
+    const stableId = String(data.id || peerKey || '');
+    if (!stableId) return;
+    if (peerKey && data.id) rtcPeerToStableId.set(peerKey, stableId);
     if (data.leaving) {
-      peers.delete(peerKey);
+      peers.delete(stableId);
       notifyPeers();
       return;
     }
-    peers.set(peerKey, {
-      id: data.id || peerKey,
+    peers.set(stableId, {
+      id: stableId,
       name: String(data.name || 'Guest').slice(0, 24),
       color: sanitizeColor(data.color, '#6E8AE6'),
       x: Number.isFinite(data.x) ? data.x : null,
@@ -334,27 +339,43 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
       },
       cleanRoomId
     );
-    const [sendUpdate, getUpdate] = rtcRoom.makeAction('yupdate');
-    const [sendPresence, getPresence] = rtcRoom.makeAction('presence');
-    sendRtcUpdate = sendUpdate;
-    sendRtcPresence = sendPresence;
+    // Trystero >= 0.27 returns an action object ({ send, onMessage, ... }),
+    // not the legacy [send, receive] tuple.
+    const updateAction = rtcRoom.makeAction('yupdate');
+    const presenceAction = rtcRoom.makeAction('presence');
 
-    getUpdate((data) => handleIncomingUpdate(data));
-    getPresence((data, peerId) => handleIncomingPresence(peerId, data));
+    const sendTo = (action, data, targetPeerId) => {
+      try {
+        const sent = action.send(data, targetPeerId ? { target: targetPeerId } : undefined);
+        if (sent && typeof sent.catch === 'function') sent.catch(() => {});
+      } catch {
+        // Ignore send failures for departed peers.
+      }
+    };
 
-    rtcRoom.onPeerJoin((peerId) => {
+    sendRtcUpdate = (data, targetPeerId) => sendTo(updateAction, data, targetPeerId);
+    sendRtcPresence = (data, targetPeerId) => sendTo(presenceAction, data, targetPeerId);
+
+    updateAction.onMessage((data) => handleIncomingUpdate(data));
+    presenceAction.onMessage((data, meta) => handleIncomingPresence(meta?.peerId, data));
+
+    rtcRoom.onPeerJoin(() => {
       updateSignalingState('connected');
       try {
         const full = Array.from(Y.encodeStateAsUpdate(yDoc));
-        sendUpdate(full, peerId);
-        sendPresence({ id: selfId, name: selfName, color: selfColor }, peerId);
+        // Broadcast instead of targeting: trystero's `target` expects a userId,
+        // while onPeerJoin gives a per-tab peerId.
+        sendRtcUpdate(full);
+        sendRtcPresence({ id: selfId, name: selfName, color: selfColor });
       } catch {
         // Ignore peer handshake errors
       }
     });
 
     rtcRoom.onPeerLeave((peerId) => {
-      if (peers.delete(peerId)) notifyPeers();
+      const stableId = rtcPeerToStableId.get(peerId) || peerId;
+      rtcPeerToStableId.delete(peerId);
+      if (peers.delete(stableId)) notifyPeers();
     });
 
     if (typeof rtcRoom.onError === 'function') {
@@ -381,7 +402,8 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
     };
     inspectRelays();
     relayPollTimer = setInterval(inspectRelays, 1500);
-  } catch {
+  } catch (err) {
+    console.warn('[liveRoom] WebRTC signaling unavailable, using same-browser sync only:', err);
     updateSignalingState('unreachable');
   }
 
@@ -409,6 +431,21 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
     }
   };
 
+  // Peers only send presence on join, rename or cursor move, so prune stale peers after 30s
+  presenceTimer = setInterval(() => {
+    if (destroyed) return;
+    const now = Date.now();
+    let changed = false;
+    peers.forEach((peer, key) => {
+      if (now - (peer.lastSeen || 0) > 30000) {
+        peers.delete(key);
+        changed = true;
+      }
+    });
+    if (changed) notifyPeers();
+    broadcastPresence();
+  }, 12000);
+
   return {
     roomId: cleanRoomId,
     selfId,
@@ -432,6 +469,7 @@ export function createLiveRoomSession(roomId, initialGraph, options = {}) {
       if (destroyed) return;
       destroyed = true;
       if (relayPollTimer) clearInterval(relayPollTimer);
+      if (presenceTimer) clearInterval(presenceTimer);
       try {
         sendRtcPresence?.({ id: selfId, leaving: true });
       } catch {

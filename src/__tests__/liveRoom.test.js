@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
   NOSTR_RELAYS,
@@ -90,9 +90,10 @@ describe('Live Room (Yjs CRDT + Room ID helpers)', () => {
     expect(clean.edges[0].strokeWidth).toBe(2);
   });
 
-  it('uses healthy explicit Nostr relays, optional TURN config, and surfaces relay-failed state', () => {
-    expect(NOSTR_RELAYS.length).toBeGreaterThanOrEqual(3);
+  it('uses trystero 0.27 action objects (send/onMessage) and reports relay health', () => {
+    expect(NOSTR_RELAYS.length).toBeGreaterThanOrEqual(4);
     expect(NOSTR_RELAYS.some((u) => u.includes('no.str.cr'))).toBe(false);
+    expect(NOSTR_RELAYS.some((u) => u.includes('relay.damus.io'))).toBe(false);
 
     const stunOnly = buildIceConfig({});
     expect(stunOnly.iceServers).toHaveLength(1);
@@ -107,15 +108,31 @@ describe('Live Room (Yjs CRDT + Room ID helpers)', () => {
 
     const states = [];
     let errHandler = null;
+    let joinHandler = null;
+    let openSocket = false;
+    const sentTargets = [];
+    let listenersCount = 0;
+
     const session = createLiveRoomSession(
       'room1234',
       { title: 'T', nodes: [], edges: [] },
       {
         onSignalingChange: (s) => states.push(s),
-        getRelaySocketsFn: () => ({}),
+        getRelaySocketsFn: () => (openSocket ? { 'wss://nos.lol': { readyState: 1 } } : {}),
         joinRoomFn: () => ({
-          makeAction: () => [() => {}, () => {}],
-          onPeerJoin: () => {},
+          makeAction: () => ({
+            send: (_data, target) => {
+              sentTargets.push(target);
+              return Promise.resolve();
+            },
+            onMessage: () => {
+              listenersCount += 1;
+              return () => {};
+            },
+          }),
+          onPeerJoin: (fn) => {
+            joinHandler = fn;
+          },
           onPeerLeave: () => {},
           onError: (fn) => {
             errHandler = fn;
@@ -124,10 +141,57 @@ describe('Live Room (Yjs CRDT + Room ID helpers)', () => {
         }),
       }
     );
+
+    expect(listenersCount).toBe(2);
     expect(session.getSignalingState()).toBe('connecting');
+
+    openSocket = true;
+    joinHandler?.('peer-tab-1');
+    expect(session.getSignalingState()).toBe('connected');
+    expect(sentTargets.every((t) => t === undefined)).toBe(true);
+
     errHandler?.({ code: 'relay-failed' });
     expect(session.getSignalingState()).toBe('unreachable');
     expect(states).toContain('unreachable');
     session.destroy();
+  });
+
+  it('heartbeats presence and prunes peers that stop responding after 30s', () => {
+    vi.useFakeTimers();
+    let presenceHandler = null;
+    const peerLists = [];
+
+    const session = createLiveRoomSession(
+      'room9999',
+      { title: 'T', nodes: [], edges: [] },
+      {
+        onPeersChange: (list) => peerLists.push(list),
+        getRelaySocketsFn: () => ({}),
+        joinRoomFn: () => ({
+          makeAction: (name) => ({
+            send: () => Promise.resolve(),
+            onMessage: (fn) => {
+              if (name === 'presence') presenceHandler = fn;
+              return () => {};
+            },
+          }),
+          onPeerJoin: () => {},
+          onPeerLeave: () => {},
+          leave: () => {},
+        }),
+      }
+    );
+
+    presenceHandler?.({ id: 'remote-1', name: 'Alice', color: '#6E8AE6' }, { peerId: 'peer-1' });
+    // Receiving the same user over a different transport key (e.g. Trystero peerId vs BroadcastChannel)
+    // must deduplicate by data.id instead of listing the peer twice.
+    presenceHandler?.({ id: 'remote-1', name: 'Alice', color: '#6E8AE6' }, { peerId: 'rtc-abc' });
+    expect(peerLists[peerLists.length - 1]).toHaveLength(1);
+
+    vi.advanceTimersByTime(36000);
+    expect(peerLists[peerLists.length - 1]).toHaveLength(0);
+
+    session.destroy();
+    vi.useRealTimers();
   });
 });
