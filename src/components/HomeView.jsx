@@ -416,6 +416,21 @@ export default function HomeView({
               <span>Buy Me a Coffee</span>
               <ArrowUpRight size={11} color="var(--muted)" />
             </a>
+            <a
+              href="https://produk.co/en/branchwise?ref=badge"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ display: 'flex', justifyContent: 'center', marginTop: 2 }}
+              title="Branchwise on Produk.co"
+            >
+              <img
+                src={`https://produk.co/en/badge/branchwise.svg?theme=${theme === 'light' ? 'light' : 'dark'}`}
+                alt="Branchwise on Produk.co"
+                width="196"
+                height="48"
+                style={{ display: 'block', maxWidth: '100%', height: 'auto', borderRadius: 8 }}
+              />
+            </a>
           </div>
         </aside>
       )}

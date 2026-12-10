@@ -7,6 +7,8 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 [![Buy Me a Coffee](https://img.shields.io/badge/Support-Buy%20Me%20a%20Coffee-orange?style=flat-square)](https://buymeacoffee.com/sewak_singh)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
+<a href="https://produk.co/en/branchwise?ref=badge" target="_blank" rel="noopener noreferrer"><img src="https://produk.co/en/badge/branchwise.svg?theme=dark" alt="Branchwise on Produk.co" width="220" height="54"></a>
+
 ---
 
 ## Features
