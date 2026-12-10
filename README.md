@@ -4,8 +4,11 @@ A local-first, developer-focused **diagramming workspace** combining visual edit
 
 Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · **[Try Live App →](https://mrsingh111.github.io/branchwise/)**
 
+[![Product Hunt](https://img.shields.io/badge/Product%20Hunt-Launched%20%F0%9F%9A%80-DA552F?style=flat-square&logo=producthunt&logoColor=white)](https://www.producthunt.com/posts/branchwise)
 [![Buy Me a Coffee](https://img.shields.io/badge/Support-Buy%20Me%20a%20Coffee-orange?style=flat-square)](https://buymeacoffee.com/sewak_singh)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+
+> **We launched on Product Hunt!** Check out [Branchwise on Product Hunt](https://www.producthunt.com/posts/branchwise) and support us there.
 
 <a href="https://produk.co/en/branchwise?ref=badge" target="_blank" rel="noopener noreferrer"><img src="https://produk.co/en/badge/branchwise.svg?theme=dark" alt="Branchwise on Produk.co" width="220" height="54"></a>
 
