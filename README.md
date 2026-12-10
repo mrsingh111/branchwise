@@ -46,7 +46,7 @@ Made freely for everyone by **[Sewak Singh](https://github.com/mrsingh111)** · 
 
 ## Screenshots
 
-| Home Workspace & Active Lattice | 3-Level Mind Map (Dark Mode) |
+| Home Workspace Dashboard | 3-Level Mind Map (Dark Mode) |
 | :---: | :---: |
 | ![Home Workspace](docs/screenshots/home-workspace.png) | ![Mind Map](docs/screenshots/mindmap-dark.png) |
 
