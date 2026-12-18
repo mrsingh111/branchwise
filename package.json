@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "audit:prod": "npm audit --omit=dev"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
