@@ -80,6 +80,32 @@ describe('Mermaid Parser, Validator & Serializer', () => {
     expect(gantt.errors[0].message).toContain('Unsupported');
   });
 
+  it('layers a flowchart that loops back on itself instead of collapsing it into one row', () => {
+    const parsed = parseMermaid(
+      'flowchart TD\n  A[Start] --> B{Valid?}\n  B -->|Yes| C[Ship]\n  B -->|No| D[Retry]\n  D --> A\n  C --> E[Notify]'
+    );
+    expect(parsed.valid).toBe(true);
+    const byLabel = new Map(parsed.nodes.map((n) => [n.label, n]));
+    const rows = new Set(['Start', 'Valid?', 'Ship', 'Retry', 'Notify'].map((l) => byLabel.get(l).y));
+    expect(rows.size).toBeGreaterThanOrEqual(4);
+    expect(byLabel.get('Start').y).toBeLessThan(byLabel.get('Valid?').y);
+    expect(byLabel.get('Valid?').y).toBeLessThan(byLabel.get('Ship').y);
+    expect(byLabel.get('Ship').y).toBeLessThan(byLabel.get('Notify').y);
+
+    const overlaps = [];
+    const nodes = parsed.nodes.filter((n) => n.shape !== 'container');
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const a = nodes[i];
+        const b = nodes[j];
+        if (!(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)) {
+          overlaps.push(`${a.label}/${b.label}`);
+        }
+      }
+    }
+    expect(overlaps).toEqual([]);
+  });
+
   it('warns on duplicate node IDs and unparsed styling directives without failing silently', () => {
     const dup = parseMermaid('flowchart TD\n  A[First] --> B[Next]\n  A[Second] --> B\n  classDef hot fill:#f00');
     expect(dup.valid).toBe(true);

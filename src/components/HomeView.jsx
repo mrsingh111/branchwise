@@ -68,9 +68,13 @@ export default function HomeView({
   const cmdInputRef = useRef(null);
 
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 820 : false));
+  const [isNarrow, setIsNarrow] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 400 : false));
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 820);
+    const onResize = () => {
+      setIsMobile(window.innerWidth < 820);
+      setIsNarrow(window.innerWidth < 400);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -363,7 +367,7 @@ export default function HomeView({
       {/* RIGHT MAIN WORKSPACE */}
       <div style={styles.workspace}>
         {/* TOP HEADER BAR */}
-        <header style={styles.header}>
+        <header style={isMobile ? { ...styles.header, ...styles.headerMobile } : styles.header}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
             {isMobile && (
               <div style={styles.brand}>
@@ -375,7 +379,7 @@ export default function HomeView({
                   <circle cx="16" cy="10.8" r="2.3" fill="#4D88E5" />
                   <circle cx="17.5" cy="17" r="2.3" fill="#52A87A" />
                 </svg>
-                <span style={{ ...styles.wordmark, fontSize: 15 }}>Branchwise</span>
+                {!isNarrow && <span style={{ ...styles.wordmark, fontSize: 15 }}>Branchwise</span>}
               </div>
             )}
 
@@ -480,17 +484,19 @@ export default function HomeView({
               </div>
             )}
 
-            <a
-              href="https://github.com/mrsingh111/branchwise"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ml-btn"
-              style={{ ...styles.topSupportBtn, textDecoration: 'none' }}
-              title="Star Branchwise on GitHub"
-            >
-              <Star size={13} color="#D49B38" />
-              {!isMobile && <span>Star</span>}
-            </a>
+            {!isMobile && (
+              <a
+                href="https://github.com/mrsingh111/branchwise"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-btn"
+                style={{ ...styles.topSupportBtn, textDecoration: 'none' }}
+                title="Star Branchwise on GitHub"
+              >
+                <Star size={13} color="#D49B38" />
+                <span>Star</span>
+              </a>
+            )}
 
             <button
               onClick={onOpenSettings}
@@ -728,7 +734,7 @@ export default function HomeView({
                 <span className="mono" style={styles.countPill}>{filteredFiles.length}</span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={styles.sectionControls}>
                 {isMobile && (
                   <div style={{ display: 'flex', gap: 4 }}>
                     {['all', 'diagram', 'mindmap'].map((id) => (
