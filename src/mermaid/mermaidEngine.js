@@ -179,66 +179,123 @@ export function validateMermaid(code) {
   };
 }
 
+// Iterative DFS that records the edges closing a cycle, keyed "source->target".
+function findBackEdges(nodes, adj) {
+  const state = new Map(nodes.map((n) => [n.id, 0])); // 0 unvisited, 1 on stack, 2 done
+  const back = new Set();
+  for (const root of nodes) {
+    if (state.get(root.id) !== 0) continue;
+    const stack = [{ id: root.id, next: 0 }];
+    state.set(root.id, 1);
+    while (stack.length) {
+      const frame = stack[stack.length - 1];
+      const children = adj.get(frame.id) || [];
+      if (frame.next >= children.length) {
+        state.set(frame.id, 2);
+        stack.pop();
+        continue;
+      }
+      const child = children[frame.next];
+      frame.next += 1;
+      const childState = state.get(child);
+      if (childState === 1) back.add(`${frame.id}->${child}`);
+      else if (childState === 0) {
+        state.set(child, 1);
+        stack.push({ id: child, next: 0 });
+      }
+    }
+  }
+  return back;
+}
+
+function isBackEdge(source, target, backEdges) {
+  return backEdges.has(`${source}->${target}`);
+}
+
 export function autoLayoutNodes(nodes, edges, direction = 'TD') {
   const containers = nodes.filter((n) => n.shape === 'container');
   const regular = nodes.filter((n) => n.shape !== 'container');
   if (!regular.length) return nodes;
 
   const isHorizontal = direction === 'LR' || direction === 'RL';
+  const known = new Set(regular.map((n) => n.id));
   const adj = new Map(regular.map((n) => [n.id, []]));
-  const inDeg = new Map(regular.map((n) => [n.id, 0]));
+  const parents = new Map(regular.map((n) => [n.id, []]));
 
   for (const e of edges) {
-    if (adj.has(e.source) && inDeg.has(e.target) && e.source !== e.target) {
+    if (known.has(e.source) && known.has(e.target) && e.source !== e.target) {
       adj.get(e.source).push(e.target);
-      inDeg.set(e.target, inDeg.get(e.target) + 1);
+      parents.get(e.target).push(e.source);
     }
   }
 
-  // BFS topological layering
-  const level = new Map();
-  const queue = [];
-  for (const n of regular) {
-    if ((inDeg.get(n.id) || 0) === 0) {
-      level.set(n.id, 0);
-      queue.push(n.id);
+  // Layering has to survive cycles: a retry loop back to an earlier node is
+  // ordinary in a flowchart, and a plain in-degree based pass leaves every node
+  // in a cyclic graph with in-degree > 0, which used to collapse the whole
+  // diagram into one row. Edges that close a loop are dropped from the depth
+  // computation instead, so the rest still layers in flow order.
+  const backTargets = findBackEdges(regular, adj);
+  const depth = new Map(regular.map((n) => [n.id, 0]));
+  const indegree = new Map(regular.map((n) => [n.id, 0]));
+  for (const [id, children] of adj) {
+    for (const child of children) {
+      if (!isBackEdge(id, child, backTargets)) indegree.set(child, indegree.get(child) + 1);
     }
   }
-  let head = 0;
-  while (head < queue.length) {
-    const cur = queue[head++];
-    const curLvl = level.get(cur) || 0;
-    for (const nxt of adj.get(cur) || []) {
-      if (!level.has(nxt)) {
-        level.set(nxt, curLvl + 1);
-        queue.push(nxt);
+  const queue = regular.filter((n) => indegree.get(n.id) === 0).map((n) => n.id);
+  const layered = new Set(queue);
+  for (let head = 0; head < queue.length; head += 1) {
+    const cur = queue[head];
+    for (const child of adj.get(cur) || []) {
+      if (isBackEdge(cur, child, backTargets)) continue;
+      depth.set(child, Math.max(depth.get(child) || 0, (depth.get(cur) || 0) + 1));
+      indegree.set(child, indegree.get(child) - 1);
+      if (indegree.get(child) === 0) {
+        queue.push(child);
+        layered.add(child);
       }
     }
   }
   for (const n of regular) {
-    if (!level.has(n.id)) level.set(n.id, 0);
+    if (!layered.has(n.id) && parents.get(n.id).length === 0) depth.set(n.id, 0);
   }
 
   const layers = new Map();
   for (const n of regular) {
-    const l = level.get(n.id) || 0;
+    const l = depth.get(n.id) || 0;
     if (!layers.has(l)) layers.set(l, []);
     layers.get(l).push(n);
   }
 
-  const gapX = isHorizontal ? 250 : 210;
-  const gapY = isHorizontal ? 130 : 145;
+  const gapX = 250;
+  const gapY = isHorizontal ? 130 : 160;
   const startX = 120;
   const startY = 100;
 
   const positioned = new Map();
+  const slotOf = new Map();
   const sortedLevels = Array.from(layers.keys()).sort((a, b) => a - b);
   for (const lvl of sortedLevels) {
     const group = layers.get(lvl);
-    group.forEach((n, idx) => {
+    // Order a row by where its parents sit, so edges lean instead of crossing
+    // back over unrelated nodes. Ties keep the source order, so layout stays
+    // deterministic for the same input.
+    const barycenter = new Map(
+      group.map((n, idx) => {
+        const placed = (parents.get(n.id) || []).map((p) => slotOf.get(p)).filter((s) => s !== undefined);
+        const value = placed.length ? placed.reduce((a, b) => a + b, 0) / placed.length : idx + group.length;
+        return [n.id, value];
+      })
+    );
+    const ordered = group
+      .map((n, idx) => ({ n, idx }))
+      .sort((a, b) => barycenter.get(a.n.id) - barycenter.get(b.n.id) || a.idx - b.idx)
+      .map((entry) => entry.n);
+    ordered.forEach((n, idx) => {
       const x = isHorizontal ? startX + lvl * gapX : startX + idx * gapX;
       const y = isHorizontal ? startY + idx * gapY : startY + lvl * gapY;
       positioned.set(n.id, { ...n, x, y });
+      slotOf.set(n.id, idx);
     });
   }
 
